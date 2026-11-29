@@ -10,7 +10,13 @@ COME INSTALLARE
 
 AGGIORNAMENTI
 Installa la versione nuova sopra quella vecchia, SENZA disinstallare:
-gli album restano. Disinstallando l'app si cancellano tutti gli album.
+gli album restano. Non disinstallare: sul telefono possono esserci ancora gli album
+creati con le versioni precedenti.
+
+PRIMO ACCESSO
+Lascia "https" (oppure scegli "http" se il server è solo in casa), scrivi
+l'indirizzo del server senza http:// davanti, poi nome utente e password.
+Per vedere gli album il telefono deve poter raggiungere il server.
 
 COME SI USA
 - "+ Nuovo album" crea un album. Tocca il + sulla copertina per scegliere la foto,
@@ -18,7 +24,7 @@ COME SI USA
 - "Salva" (verde) salva i progressi; la freccia accanto annulla l'ultima modifica.
 - Per l'icona tonda in Home con la foto di copertina: accetta la richiesta dopo il primo
   salvataggio, oppure dall'elenco album tocca i tre puntini -> "Aggiungi icona alla Home".
-- Frecce o scorrimento col dito per girare le pagine. "+ Nuova pagina" ne aggiunge una.
+- In modifica, frecce o scorrimento col dito per girare le pagine. "+ Nuova pagina" ne aggiunge una.
 - Un tocco su una foto la ingrandisce; un altro tocco la chiude.
 - Due tocchi sulla didascalia per scriverla e cambiarne la grandezza.
 - Tieni premuta una foto e trascinala nel cestino rosso per toglierla.
@@ -29,6 +35,16 @@ COME SI USA
   (in orizzontale si vedono due pagine). Altri due tocchi tornano in modifica.
 
 NOVITÀ
+v0.4.0
+- Nella schermata di accesso si sceglie https o http: basta scrivere l'indirizzo.
+- Tolti i pulsanti per importare ed esportare gli album.
+v0.3.0
+- Accesso con utente e password: gli album stanno sul server, uguali su app e sito.
+- Impostazioni (in alto nell'elenco album) per cambiare nome utente e password.
+- Condivisione di un album con un link e scadenza anche dall'app (tre puntini).
+- Il cestino ora è in alto.
+- Nell'album a schermo intero non ci sono più le frecce: si scorre col dito.
+- 50 nuove fantasie per lo sfondo, divise per argomento.
 v0.2.0
 - L'icona in Home ora è tonda e pulita: solo la foto con il nome, senza il logo marrone.
   Le icone create prima vanno tolte a mano (tienile premute -> Rimuovi) e aggiunte

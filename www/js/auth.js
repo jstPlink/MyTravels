@@ -1,8 +1,16 @@
-// Schermata di accesso e creazione utente (versione web).
+// Schermata di accesso e creazione utente. Nell'app si sceglie anche il server.
 
-import { api } from './api.js';
+import { api, isApp, serverUrl, setServer, setSession, normalizeServer, ApiError } from './api.js';
 
 const $ = (id) => document.getElementById(id);
+
+/** Nel campo resta solo l'indirizzo; il protocollo lo indica il selettore. */
+function showServer(form, server) {
+  if (!server) return;
+  const url = new URL(server);
+  form.protocol.value = url.protocol === 'http:' ? 'http' : 'https';
+  form.server.value = url.host;
+}
 
 /** Mostra il modulo e termina quando l'utente è entrato. */
 export function signIn(registration, message = '') {
@@ -14,7 +22,8 @@ export function signIn(registration, message = '') {
       $('authTitle').textContent = create ? 'Crea il tuo utente' : 'Accedi';
       $('authSubmit').textContent = create ? 'Crea utente' : 'Entra';
       $('authSwitch').textContent = create ? 'Ho già un utente' : 'Non hai un utente? Crealo';
-      $('authSwitch').hidden = !registration;
+      // Nell'app non si sa ancora se il server accetta nuovi utenti: lo dirà lui.
+      $('authSwitch').hidden = !registration && !isApp;
       $('authConfirmRow').hidden = !create;
       form.confirm.required = create;
       form.password.autocomplete = create ? 'new-password' : 'current-password';
@@ -23,6 +32,9 @@ export function signIn(registration, message = '') {
     const say = (text) => { $('authMessage').textContent = text; };
 
     form.reset();
+    $('authServerRow').hidden = !isApp;
+    form.server.required = isApp;
+    showServer(form, serverUrl());
     setMode(false);
     say(message);
     $('authSwitch').onclick = () => { setMode(!creating); say(''); };
@@ -35,16 +47,25 @@ export function signIn(registration, message = '') {
       }
       $('authSubmit').disabled = true;
       say('');
+      let canRegister = registration;
       try {
-        const { user } = await api(creating ? 'register' : 'login', {
+        if (isApp) {
+          const server = normalizeServer(form.server.value, form.protocol.value);
+          if (!server) throw new ApiError('L’indirizzo del server non è valido', 0);
+          setServer(server);
+          showServer(form, server);
+          canRegister = (await api('me')).registration;
+        }
+        const result = await api(creating ? 'register' : 'login', {
           method: 'POST',
-          body: { username: form.username.value, password: form.password.value },
+          body: { username: form.username.value, password: form.password.value, ...(isApp && { client: 'app' }) },
         });
+        if (isApp) setSession({ server: serverUrl(), token: result.token, mediaKey: result.mediaKey });
         form.reset();
-        resolve(user);
+        resolve(result.user);
       } catch (error) {
         // Utente inesistente: si passa direttamente alla creazione.
-        if (error.code === 'no_user' && registration) {
+        if (error.code === 'no_user' && canRegister) {
           setMode(true);
           say('Questo utente non esiste ancora: ripeti la password per crearlo.');
           form.confirm.focus();

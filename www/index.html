@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob: http: https:; connect-src 'self' http: https:; style-src 'self' 'unsafe-inline'; font-src 'self'">
   <title>MyTravels</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -13,6 +13,14 @@
     <form id="authForm" class="auth-card">
       <h1>MyTravels</h1>
       <h2 id="authTitle">Accedi</h2>
+      <div id="authServerRow" class="server-row" hidden>
+        <fieldset class="protocol">
+          <legend>Connessione</legend>
+          <label><input type="radio" name="protocol" value="https" checked><span>https</span></label>
+          <label><input type="radio" name="protocol" value="http"><span>http</span></label>
+        </fieldset>
+        <label>Indirizzo del server<input name="server" type="text" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="es. album.esempio.it" maxlength="200"></label>
+      </div>
       <label>Nome utente<input name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30" required></label>
       <label>Password<input name="password" type="password" autocomplete="current-password" maxlength="200" required></label>
       <label id="authConfirmRow" hidden>Ripeti la password<input name="confirm" type="password" autocomplete="new-password" maxlength="200"></label>
@@ -27,14 +35,12 @@
     <header class="home-head">
       <h1>MyTravels</h1>
       <p>I tuoi album di viaggio</p>
-      <div id="account" class="account" hidden>
+      <div class="account">
         <span id="userName"></span>
-        <button id="btnLogout" class="pill">Esci</button>
+        <button id="btnSettings" class="pill">⚙ Impostazioni</button>
       </div>
     </header>
     <div id="albumGrid" class="album-grid"></div>
-    <!-- Temporaneo: trasferimento degli album dal telefono al sito -->
-    <div class="transfer"><button id="btnTransfer" class="pill"></button></div>
     <footer id="version" class="version"></footer>
   </section>
 
@@ -54,6 +60,11 @@
     </header>
 
     <div class="editor-body">
+      <div class="trashrow">
+        <button id="trash" class="trash" aria-label="Cestino">
+          <svg viewBox="0 0 24 24"><path d="M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 12H7zm3.500 2v8h1.500v-8zm3.500 0v8h1.500v-8z"/></svg>
+        </button>
+      </div>
       <div id="pageLabel" class="page-label"></div>
       <div id="editStage" class="stage">
         <div id="editBook" class="book-host"></div>
@@ -62,9 +73,6 @@
       </div>
       <p id="hint" class="hint"></p>
       <div class="toolrow">
-        <button id="trash" class="trash" aria-label="Cestino">
-          <svg viewBox="0 0 24 24"><path d="M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 12H7zm3.500 2v8h1.500v-8zm3.500 0v8h1.500v-8z"/></svg>
-        </button>
         <div class="toolrow-actions">
           <button id="btnCrop" class="pill">Regola foto</button>
           <button id="btnAddPage" class="pill">＋ Nuova pagina</button>
@@ -79,12 +87,9 @@
     <div id="viewStage" class="stage">
       <div id="viewBook" class="book-host"></div>
     </div>
-    <button id="viewPrev" class="arrow arrow-left" aria-label="Pagina precedente"><svg viewBox="0 0 24 24" class="stroke"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <button id="viewNext" class="arrow arrow-right" aria-label="Pagina successiva"><svg viewBox="0 0 24 24" class="stroke"><path d="M9 5l7 7-7 7"/></svg></button>
   </section>
 
   <input id="filePicker" type="file" accept="image/*" hidden>
-  <input id="importPicker" type="file" accept=".mytravels,application/json" hidden>
   <div id="overlays"></div>
   <div id="toast" class="toast" role="status"></div>
 

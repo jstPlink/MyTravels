@@ -1,60 +1,9 @@
 // Sfondi "fantasia" disegnati al volo: nessuna immagine esterna, sempre disponibili offline.
 
-const SIZE = 700;
-
-function random(seed) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const fill = (c, color) => { c.fillStyle = color; c.fillRect(0, 0, SIZE, SIZE); };
-
-function speckle(c, r, count, colors, max = 2) {
-  for (let i = 0; i < count; i++) {
-    c.fillStyle = colors[(r() * colors.length) | 0];
-    c.fillRect(r() * SIZE, r() * SIZE, r() * max + 0.5, r() * max + 0.5);
-  }
-}
-
-function blotches(c, r, count, rgb, alpha, radius) {
-  for (let i = 0; i < count; i++) {
-    const x = r() * SIZE, y = r() * SIZE, rad = radius * (0.35 + r());
-    const g = c.createRadialGradient(x, y, 0, x, y, rad);
-    g.addColorStop(0, `rgba(${rgb},${alpha * r()})`);
-    g.addColorStop(1, `rgba(${rgb},0)`);
-    c.fillStyle = g;
-    c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
-  }
-}
-
-function strokes(c, r, count, color, width, length, wander) {
-  c.strokeStyle = color;
-  for (let i = 0; i < count; i++) {
-    let x = r() * SIZE, y = r() * SIZE, a = r() * Math.PI * 2;
-    c.lineWidth = r() * width + 0.2;
-    c.beginPath();
-    c.moveTo(x, y);
-    for (let s = 0; s < length; s++) {
-      a += (r() - 0.5) * wander;
-      x += Math.cos(a) * 9;
-      y += Math.sin(a) * 9;
-      c.lineTo(x, y);
-    }
-    c.stroke();
-  }
-}
-
-function edges(c, rgb, alpha) {
-  const g = c.createRadialGradient(SIZE / 2, SIZE / 2, SIZE * 0.3, SIZE / 2, SIZE / 2, SIZE * 0.75);
-  g.addColorStop(0, `rgba(${rgb},0)`);
-  g.addColorStop(1, `rgba(${rgb},${alpha})`);
-  c.fillStyle = g;
-  c.fillRect(0, 0, SIZE, SIZE);
-}
+import { SIZE, random, fill, speckle, blotches, strokes, edges } from './textures-lib.js';
+import { nature } from './textures-nature.js';
+import { party } from './textures-party.js';
+import { style } from './textures-style.js';
 
 const painters = {
   pergamena(c, r) {
@@ -194,12 +143,43 @@ const painters = {
   },
 };
 
-export const PATTERNS = [
-  ['pergamena', 'Pergamena antica'], ['marmo', 'Marmorizzato'], ['marmoverde', 'Marmo verde'], ['mattoni', 'Mattoni'],
-  ['ardesia', 'Ardesia'], ['gesso', 'Gesso'], ['lavagna', 'Lavagna'], ['legno', 'Legno'], ['lino', 'Lino'],
-  ['sughero', 'Sughero'], ['kraft', 'Carta kraft'], ['quadretti', 'Quadretti'], ['pois', 'Pois'],
-  ['acquerello', 'Acquerello'], ['mare', 'Mare'], ['stelle', 'Cielo stellato'],
+Object.assign(painters, nature, party, style);
+
+/** Le fantasie nel menu, divise per argomento. */
+export const PATTERN_GROUPS = [
+  ['Muri e materiali', [
+    ['pergamena', 'Pergamena antica'], ['marmo', 'Marmorizzato'], ['marmoverde', 'Marmo verde'], ['mattoni', 'Mattoni'],
+    ['muroantico', 'Muro antico italiano'], ['ardesia', 'Ardesia'], ['gesso', 'Gesso'], ['lavagna', 'Lavagna'],
+    ['legno', 'Legno'], ['lino', 'Lino'], ['sughero', 'Sughero'], ['kraft', 'Carta kraft'],
+  ]],
+  ['Cielo e meteo', [
+    ['stelle', 'Cielo stellato'], ['lunastelle', 'Luna e stelle'], ['nuvole', 'Cielo con nuvole'], ['solesmagliante', 'Sole e prato'],
+    ['pioggia', 'Pioggia'], ['nebbia', 'Nebbia e foschia'], ['temporale', 'Lampi e fulmini'], ['pianeti', 'Pianeti'],
+  ]],
+  ['Natura e paesaggi', [
+    ['mare', 'Mare'], ['spiaggia', 'Palme e spiaggia'], ['bosco', 'Bosco'], ['prato', 'Prato'], ['giungla', 'Giungla'],
+    ['nevicata', 'Vialetto con neve'], ['autunno', 'Autunno'], ['fiori', 'Fiori'], ['api', 'Api e alveari'],
+    ['verdure', 'Carotine e verdure'], ['fruttarossa', 'Frutta rossa'],
+  ]],
+  ['Feste', [
+    ['natale', 'Natale'], ['epifania', 'Epifania'], ['carnevale', 'Carnevale'], ['pasqua', 'Pasqua'], ['halloween', 'Halloween'],
+    ['fuochi', 'Fuochi d’artificio'], ['palloncini', 'Palloncini'], ['discoteca', 'Discoteca'],
+  ]],
+  ['Animalier', [
+    ['zebra', 'Zebra'], ['giraffa', 'Giraffa'], ['tigre', 'Tigre'], ['giaguaro', 'Giaguaro'], ['ghepardo', 'Ghepardo'],
+  ]],
+  ['Fantasie divertenti', [
+    ['magia', 'Magia con unicorni'], ['angioletti', 'Angioletti'], ['cupcakes', 'Cupcakes'], ['lucchetti', 'Lucchetti e chiavi'],
+    ['pois', 'Pois'], ['onde70', 'Onde anni 70'], ['spartito', 'Spartito musicale'], ['giornale', 'Pagina di giornale'],
+  ]],
+  ['Tessuti e decori', [
+    ['quadretti', 'Quadretti'], ['tovagliarossa', 'Tovaglia rossa'], ['tovagliablu', 'Tovaglia blu'], ['pizzo', 'Pizzo bianco'],
+    ['ricami', 'Ricami'], ['patchwork', 'Patchwork'], ['losanghe', 'Losanghe'], ['damascato', 'Damascato'],
+    ['medievale', 'Tessuto medievale'], ['corone', 'Corone, scudi e troni'], ['maioliche', 'Maioliche'],
+    ['mosaico', 'Mosaico'], ['piscina', 'Mosaico piscina'], ['acquerello', 'Acquerello'],
+  ]],
 ];
+export const PATTERNS = PATTERN_GROUPS.flatMap(([, list]) => list);
 
 const cache = new Map();
 
@@ -214,3 +194,5 @@ export function patternUrl(id) {
   }
   return cache.get(id);
 }
+
+export const hasPainter = (id) => Boolean(painters[id]);

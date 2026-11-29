@@ -3,5 +3,5 @@
   "appName": "MyTravels",
   "webDir": "www",
   "backgroundColor": "#2b2220",
-  "android": { "backgroundColor": "#2b2220" }
+  "android": { "backgroundColor": "#2b2220", "allowMixedContent": true }
 }

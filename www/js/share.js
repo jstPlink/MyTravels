@@ -5,30 +5,24 @@ import { registerImage } from './store.js';
 import { fitCaptions } from './render.js';
 import { Book } from './flip.js';
 import { attachGestures } from './gestures.js';
-import { lightbox, hasOverlay, backOverlay } from './ui.js';
+import { lightbox, hasOverlay, backOverlay, toast } from './ui.js';
 import { setupViewer } from './viewer-pages.js';
 
 const $ = (id) => document.getElementById(id);
 const token = location.pathname.split('/')[2] ?? '';
 let album = null;
 
-const book = new Book($('viewBook'), { onChange: () => updateArrows() });
-
-function updateArrows() {
-  $('viewPrev').hidden = !book.canTurn(-1);
-  $('viewNext').hidden = !book.canTurn(1);
-}
+const book = new Book($('viewBook'));
 
 function layout(index) {
   if (!album) return;
   setupViewer(book, $('viewStage'), album, index);
-  updateArrows();
 }
 
 function fail(message) {
   album = null;
   book.cancel();
-  for (const id of ['title', 'viewStage', 'viewPrev', 'viewNext']) $(id).hidden = true;
+  for (const id of ['title', 'viewStage']) $(id).hidden = true;
   $('overlays').replaceChildren();
   $('error').textContent = message;
   $('error').hidden = false;
@@ -54,8 +48,6 @@ attachGestures($('viewer'), book, {
   },
 });
 
-$('viewPrev').addEventListener('click', () => book.turn(-1));
-$('viewNext').addEventListener('click', () => book.turn(1));
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && hasOverlay()) backOverlay();
   else if (!hasOverlay() && e.key === 'ArrowLeft') book.turn(-1);
@@ -76,6 +68,7 @@ addEventListener('resize', () => {
     document.title = `${album.name} · MyTravels`;
     $('title').textContent = album.name;
     layout(0);
+    toast('Scorri per girare pagina', 3500);
   } catch (error) {
     console.error(error);
     fail(error.message);

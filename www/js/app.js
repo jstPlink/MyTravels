@@ -8,10 +8,10 @@ import { ask, askText, toast, cropEditor, captionEditor, lightbox, hasOverlay, b
 import { openBackgroundMenu, openStickerControls } from './background.js';
 import { entries, setupViewer } from './viewer-pages.js';
 import * as native from './native.js';
-import { api, onSessionExpired } from './api.js';
+import { api, isApp, serverUrl, onSessionExpired } from './api.js';
 import { signIn } from './auth.js';
+import { openSettings } from './settings.js';
 import { openShareDialog } from './share-dialog.js';
-import * as transfer from './transfer.js'; // temporaneo
 import { VERSION } from './version.js';
 
 const $ = (id) => document.getElementById(id);
@@ -38,7 +38,7 @@ let selectedSticker = null;
 let panelOpen = false;
 
 const editBook = new Book($('editBook'), { onChange: () => { position = editBook.index; updateChrome(); markSelected(); } });
-const viewBook = new Book($('viewBook'), { onChange: () => updateViewArrows() });
+const viewBook = new Book($('viewBook'));
 
 const isDirty = () => draft && JSON.stringify(draft) !== JSON.stringify(saved);
 const currentEntry = () => entries(draft)[position];
@@ -91,10 +91,9 @@ async function createAlbum() {
 
 async function albumMenu(album) {
   const choice = await ask(album.name, '', [
-    // L'icona in Home esiste solo nell'app; i link condivisi solo nella versione web.
-    ...(store.isNative
-      ? [{ label: '📱 Aggiungi icona alla Home', value: 'pin' }]
-      : [{ label: '🔗 Condividi con un link', value: 'share' }]),
+    { label: '🔗 Condividi con un link', value: 'share' },
+    // L'icona in Home esiste solo nell'app.
+    ...(isApp ? [{ label: '📱 Aggiungi icona alla Home', value: 'pin' }] : []),
     { label: '✏️ Rinomina', value: 'rename' },
     { label: '🗑 Elimina album', value: 'delete' },
     { label: 'Chiudi', value: null },
@@ -258,7 +257,7 @@ async function save() {
     await store.deleteDraft(draft.id);
   } catch (error) {
     console.error(error);
-    toast(store.isNative ? 'Salvataggio non riuscito: memoria del telefono piena?' : `Salvataggio non riuscito. ${error.message}`, 5000);
+    toast(`Salvataggio non riuscito. ${error.message}`, 5000);
     return;
   }
   saved = clone(draft);
@@ -555,18 +554,12 @@ function openViewer() {
   show('viewer');
   native.setImmersive(true);
   layoutViewer(0);
-  toast(innerWidth > innerHeight ? 'Due tocchi per tornare in modifica' : 'Gira il telefono per vedere due pagine · due tocchi per uscire', 3200);
+  toast(innerWidth > innerHeight ? 'Scorri per girare pagina · due tocchi per uscire' : 'Scorri per girare pagina · gira il telefono per vederne due · due tocchi per uscire', 3600);
 }
 
 function layoutViewer(index) {
   if (screen !== 'viewer') return;
   setupViewer(viewBook, $('viewStage'), draft, index);
-  updateViewArrows();
-}
-
-function updateViewArrows() {
-  $('viewPrev').hidden = !viewBook.canTurn(-1);
-  $('viewNext').hidden = !viewBook.canTurn(1);
 }
 
 function closeViewer() {
@@ -592,61 +585,6 @@ const viewGestures = attachGestures($('viewer'), viewBook, {
   doubleTap() { if (screen === 'viewer') closeViewer(); },
 });
 
-/* ---------------- Trasferimento album (temporaneo) ---------------- */
-
-let transferring = false;
-
-async function runTransfer(action) {
-  if (transferring) return;
-  transferring = true;
-  $('btnTransfer').disabled = true;
-  try {
-    await action();
-  } catch (error) {
-    console.error(error);
-    toast(`Trasferimento non riuscito. ${error.message}`, 6000);
-  } finally {
-    transferring = false;
-    $('btnTransfer').disabled = false;
-  }
-}
-
-const exportToFile = () => runTransfer(async () => {
-  const count = await transfer.exportAlbums((text) => toast(text, 30000));
-  toast(count ? 'File pronto: scegli dove salvarlo o a chi inviarlo' : 'Non ci sono album da esportare', 4000);
-});
-
-const importFromFile = (file) => runTransfer(async () => {
-  toast('Leggo il file…', 30000);
-  const data = await transfer.readExport(file);
-  const existing = new Set((await store.listAlbums()).map((a) => a.id));
-  let albums = data.albums;
-  const repeated = albums.filter((a) => existing.has(a.id)).length;
-  if (repeated) {
-    const choice = await ask('Album già presenti', `Album del file già presenti: ${repeated}. Cosa faccio con questi?`, [
-      { label: 'Sostituiscili con quelli del file', value: 'replace', style: 'danger' },
-      { label: 'Importa solo quelli nuovi', value: 'skip', style: 'primary' },
-      { label: 'Annulla', value: null },
-    ], { column: true });
-    if (!choice) { toast('Importazione annullata'); return; }
-    if (choice === 'skip') albums = albums.filter((a) => !existing.has(a.id));
-  }
-  await transfer.importAlbums(data, albums, (text) => toast(text, 30000));
-  toast(albums.length ? `Album importati: ${albums.length} ✓` : 'Nessun album nuovo da importare', 4000);
-  if (screen === 'home') await showHome();
-});
-
-$('btnTransfer').textContent = store.isNative ? '⬆ Esporta album per il sito' : '⬇ Importa album dal telefono';
-$('btnTransfer').addEventListener('click', () => {
-  if (store.isNative) { exportToFile(); return; }
-  $('importPicker').value = '';
-  $('importPicker').click();
-});
-$('importPicker').addEventListener('change', () => {
-  const file = $('importPicker').files[0];
-  if (file) importFromFile(file);
-});
-
 /* ---------------- Collegamenti ---------------- */
 
 $('btnHome').addEventListener('click', leaveEditor);
@@ -667,8 +605,12 @@ function turnEditor(dir) {
 }
 $('editPrev').addEventListener('click', () => turnEditor(-1));
 $('editNext').addEventListener('click', () => turnEditor(1));
-$('viewPrev').addEventListener('click', () => viewBook.turn(-1));
-$('viewNext').addEventListener('click', () => viewBook.turn(1));
+addEventListener('keydown', (e) => {
+  if (screen !== 'viewer' || hasOverlay()) return;
+  if (e.key === 'ArrowLeft') viewBook.turn(-1);
+  if (e.key === 'ArrowRight') viewBook.turn(1);
+  if (e.key === 'Escape') closeViewer();
+});
 
 let resizeTimer;
 let lastSize = `${innerWidth}x${innerHeight}`;
@@ -710,37 +652,51 @@ async function openFromIcon() {
 }
 native.onOpenAlbum(openFromIcon);
 
-/** Versione web: prima di vedere gli album bisogna accedere. */
+let userName = '';
+
+/** Chiede al server chi siamo; se non risponde lascia scegliere se riprovare o cambiare accesso. */
+async function whoAmI() {
+  for (;;) {
+    // Nell'app, al primo avvio, il server non è ancora stato scelto.
+    if (isApp && !serverUrl()) return { user: null, registration: false };
+    try {
+      return await api('me');
+    } catch (error) {
+      const retry = await ask('Server non raggiungibile', isApp ? `${error.message}\n${serverUrl()}` : error.message, [
+        ...(isApp ? [{ label: 'Cambia server', value: false }] : []),
+        { label: 'Riprova', value: true, style: 'primary' },
+      ]);
+      if (retry === false) return { user: null, registration: false };
+    }
+  }
+}
+
 async function ensureSignedIn(message) {
-  if (store.isNative) return;
-  let { user, registration } = await api('me');
+  let { user, registration } = await whoAmI();
   if (!user) {
     closeAllOverlays();
     show('auth');
     user = await signIn(registration, message);
   }
-  $('userName').textContent = user.username;
-  $('account').hidden = false;
+  userName = user.username;
+  $('userName').textContent = userName;
 }
 
-$('btnLogout').addEventListener('click', async () => {
-  try {
-    await api('logout', { method: 'POST' });
-    location.reload();
-  } catch (error) {
-    toast(error.message);
-  }
-});
+$('btnSettings').addEventListener('click', () => openSettings(userName, (name) => {
+  userName = name;
+  $('userName').textContent = name;
+}));
 
 // Se l'accesso scade mentre si lavora, le modifiche restano in memoria finché non si rientra.
 onSessionExpired(async () => {
   if (screen === 'auth') return;
   if (screen === 'viewer') closeViewer();
   const wasEditing = screen === 'editor';
-  const owner = $('userName').textContent;
+  const owner = `${serverUrl()} ${userName}`;
   await ensureSignedIn('L’accesso è scaduto: entra di nuovo.');
   // Con un utente diverso non devono restare sullo schermo gli album del precedente.
-  if ($('userName').textContent !== owner) { location.reload(); return; }
+  if (`${serverUrl()} ${userName}` !== owner) { location.reload(); return; }
+  await store.openStore(); // nell'app cambia la chiave per scaricare le foto
   if (wasEditing && draft) {
     show('editor');
     requestAnimationFrame(layoutEditor);

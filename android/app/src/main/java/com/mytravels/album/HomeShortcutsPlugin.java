@@ -2,7 +2,6 @@ package com.mytravels.album;
 
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
-import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -11,7 +10,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.util.Base64;
 
-import androidx.core.content.FileProvider;
 import androidx.core.content.pm.ShortcutManagerCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -23,13 +21,10 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 
-/** Icone degli album in Home, schermo intero ed esportazione degli album. */
+/** Icone degli album in Home, schermo intero e condivisione dei link. */
 @CapacitorPlugin(name = "HomeShortcuts")
 public class HomeShortcutsPlugin extends Plugin {
 
@@ -38,7 +33,6 @@ public class HomeShortcutsPlugin extends Plugin {
     private static final String OLD_PREFIX = "album_";
 
     private String pendingAlbumId;
-    private File exportFile;
 
     @Override
     public void load() {
@@ -141,47 +135,13 @@ public class HomeShortcutsPlugin extends Plugin {
         });
     }
 
-    /* Esportazione degli album: il file arriva a pezzi, perche' con le foto e' grande. */
-
+    /** Menu di condivisione di Android, per inviare il link di un album. */
     @PluginMethod
-    public void createExport(PluginCall call) {
-        String name = call.getString("name", "album.mytravels").replaceAll("[^A-Za-z0-9._-]", "_");
-        File dir = new File(getContext().getCacheDir(), "exports");
-        dir.mkdirs();
-        File[] old = dir.listFiles();
-        if (old != null) {
-            for (File file : old) file.delete();
-        }
-        exportFile = new File(dir, name);
-        call.resolve();
-    }
-
-    @PluginMethod
-    public void appendExport(PluginCall call) {
-        if (exportFile == null) {
-            call.reject("Nessun file in preparazione");
-            return;
-        }
-        try (FileOutputStream out = new FileOutputStream(exportFile, true)) {
-            out.write(call.getString("text", "").getBytes(StandardCharsets.UTF_8));
-            call.resolve();
-        } catch (IOException e) {
-            call.reject("Scrittura del file non riuscita: memoria piena?");
-        }
-    }
-
-    @PluginMethod
-    public void shareExport(PluginCall call) {
-        if (exportFile == null || !exportFile.exists()) {
-            call.reject("Nessun file da inviare");
-            return;
-        }
-        Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", exportFile);
+    public void shareText(PluginCall call) {
         Intent send = new Intent(Intent.ACTION_SEND)
-                .setType("application/octet-stream")
-                .putExtra(Intent.EXTRA_STREAM, uri)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        send.setClipData(ClipData.newRawUri(exportFile.getName(), uri));
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, call.getString("text", ""))
+                .putExtra(Intent.EXTRA_SUBJECT, call.getString("title", "MyTravels"));
         getActivity().startActivity(Intent.createChooser(send, call.getString("title", "MyTravels")));
         call.resolve();
     }

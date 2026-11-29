@@ -1,7 +1,7 @@
 // "Modifica sfondo": colore, fantasia, emoji.
 
 import { el, stickerStyle, applyBackground } from './render.js';
-import { PATTERNS, patternUrl } from './textures.js';
+import { PATTERN_GROUPS, patternUrl } from './textures.js';
 import { button, sheet, slider } from './ui.js';
 import { uid } from './store.js';
 
@@ -130,21 +130,33 @@ function openColor(ctx) {
 }
 
 function openPatterns(ctx) {
-  const grid = el('div', 'patterns');
+  const list = el('div', 'pattern-groups');
+  const waiting = [];
   const mark = () => {
     const bg = ctx.page().bg;
-    for (const node of grid.children) node.classList.toggle('active', bg?.type === 'pattern' && bg.value === node.dataset.id);
+    for (const node of list.querySelectorAll('.pattern')) node.classList.toggle('active', bg?.type === 'pattern' && bg.value === node.dataset.id);
   };
-  for (const [id, label] of PATTERNS) {
-    const b = button('', 'pattern', () => { ctx.change((page) => { page.bg = { type: 'pattern', value: id }; }); mark(); });
-    b.dataset.id = id;
-    const preview = el('i');
-    preview.style.backgroundImage = `url(${patternUrl(id)})`;
-    b.append(preview, el('span', '', label));
-    grid.append(b);
+  for (const [title, patterns] of PATTERN_GROUPS) {
+    const grid = el('div', 'patterns');
+    for (const [id, label] of patterns) {
+      const b = button('', 'pattern', () => { ctx.change((page) => { page.bg = { type: 'pattern', value: id }; }); mark(); });
+      b.dataset.id = id;
+      const preview = el('i');
+      waiting.push([preview, id]);
+      b.append(preview, el('span', '', label));
+      grid.append(b);
+    }
+    list.append(el('h3', '', title), grid);
   }
-  panel(ctx, 'Fantasia', [grid], { onPrevious: () => openBackgroundMenu(ctx) });
+  panel(ctx, 'Fantasia', [list], { onPrevious: () => openBackgroundMenu(ctx) });
   mark();
+  // Le anteprime si disegnano poche alla volta, così il menu si apre subito.
+  const drawNext = () => {
+    if (!list.isConnected) return;
+    for (const [preview, id] of waiting.splice(0, 2)) preview.style.backgroundImage = `url(${patternUrl(id)})`;
+    if (waiting.length) setTimeout(drawNext, 15);
+  };
+  setTimeout(drawNext, 30);
 }
 
 function openEmoji(ctx) {

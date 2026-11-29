@@ -20,20 +20,46 @@ async function verifyPassword(password, user) {
 }
 
 function createSessions(store) {
-  const tokenOf = (req) => new RegExp(`(?:^|;\\s*)${COOKIE}=([A-Za-z0-9_-]+)`).exec(req.headers.cookie || '')?.[1];
+  // Il sito usa il cookie, l'app sul telefono l'intestazione "Authorization".
+  const tokenOf = (req) => /^Bearer ([A-Za-z0-9_-]+)$/.exec(req.headers.authorization || '')?.[1]
+    ?? new RegExp(`(?:^|;\\s*)${COOKIE}=([A-Za-z0-9_-]+)`).exec(req.headers.cookie || '')?.[1];
+  const alive = (session) => session && session.expires > Date.now();
+  const expiry = () => Date.now() + SESSION_DAYS * 864e5;
   const attributes = (secure) => `Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
   return {
+    /** mediaKey permette solo di scaricare le foto: serve all'app, che non può usare il cookie nelle immagini. */
     async create(username) {
       await store.sessions.deleteWhere((s) => s.expires <= Date.now());
       const token = randomToken(32);
       // Sul disco finisce solo l'impronta del codice di sessione.
-      await store.sessions.set(digest(token), { username, expires: Date.now() + SESSION_DAYS * 864e5 });
-      return token;
+      const mediaKey = digest(`media:${token}`);
+      await store.sessions.set(digest(token), { username, expires: expiry(), media: digest(mediaKey) });
+      return { token, mediaKey };
     },
     userOf(req) {
       const token = tokenOf(req);
       const session = token && store.sessions.get(digest(token));
-      return session && session.expires > Date.now() ? store.users.get(session.username) : null;
+      if (!alive(session)) return null;
+      // Chi usa l'app con regolarità non deve ripetere l'accesso.
+      if (req.headers.authorization && session.expires - Date.now() < (SESSION_DAYS / 2) * 864e5) {
+        store.sessions.set(digest(token), { ...session, expires: expiry() }).catch(console.error);
+      }
+      return store.users.get(session.username);
+    },
+    userOfMediaKey(key) {
+      if (!key) return null;
+      const hashed = digest(key);
+      const found = store.sessions.entries().find(([, session]) => session.media === hashed && alive(session));
+      return found ? store.users.get(found[1].username) : null;
+    },
+    /** Dopo un cambio di nome o password. Le altre sessioni si chiudono se cambia la password. */
+    async accountChanged(req, oldName, newName, closeOthers) {
+      const current = digest(tokenOf(req) || '');
+      for (const [key, session] of store.sessions.entries()) {
+        if (session.username !== oldName) continue;
+        if (closeOthers && key !== current) await store.sessions.delete(key);
+        else await store.sessions.set(key, { ...session, username: newName });
+      }
     },
     async destroy(req) {
       const token = tokenOf(req);

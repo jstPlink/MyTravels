@@ -9,9 +9,13 @@ export const available = Boolean(shortcuts);
 /** Icona quadrata con lo stesso ritaglio della copertina. */
 async function coverIcon(photo) {
   const info = getImage(photo.imageId);
+  // "no-store": la copia in cache usata dalle immagini a schermo non è riutilizzabile da qui.
+  const response = await fetch(info.url, { cache: 'no-store' });
+  if (!response.ok) throw new Error('Non riesco a scaricare la copertina');
+  const source = URL.createObjectURL(await response.blob());
   const image = new Image();
-  image.src = info.url;
-  await image.decode();
+  image.src = source;
+  await image.decode().finally(() => URL.revokeObjectURL(source));
   const size = 432;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
@@ -59,14 +63,9 @@ export function setImmersive(on) {
   shortcuts?.setImmersive({ on });
 }
 
-/** File da condividere con altre app, scritto un pezzo alla volta. */
-export async function createFile(name) {
-  if (!shortcuts) throw new Error('Funziona solo nell’app sul telefono');
-  await shortcuts.createExport({ name });
-  return {
-    append: (text) => shortcuts.appendExport({ text }),
-    share: (title) => shortcuts.shareExport({ title }),
-  };
+/** Apre il menu di condivisione di Android. */
+export function shareText(text, title) {
+  return shortcuts.shareText({ text, title });
 }
 
 export function onBack(callback) {

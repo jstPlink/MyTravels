@@ -17,6 +17,11 @@ const TRUST_PROXY = /^(true|1|yes)$/i.test(process.env.TRUST_PROXY || '');
 const MAX_JSON = 2 * 1024 * 1024;
 const MAX_IMAGE = 15 * 1024 * 1024;
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+// Indirizzi da cui l'app Android carica la propria interfaccia.
+const APP_ORIGINS = ['https://localhost', 'http://localhost', 'capacitor://localhost'];
+const USERNAME = /^[a-z0-9._-]{3,30}$/;
+const USERNAME_HELP = 'Nome utente: da 3 a 30 caratteri (lettere, numeri, . _ -)';
+const WEB_POLICY = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'";
 const SHARE_TOKEN = /^[A-Za-z0-9_-]{20,64}$/;
 
 const store = createStore(DATA_DIR);
@@ -152,15 +157,41 @@ async function authApi(req, res, action) {
     if (!await auth.verifyPassword(password, user)) throw new HttpError(401, 'Password sbagliata');
   } else {
     if (!ALLOW_REGISTRATION) throw new HttpError(403, 'La creazione di nuovi utenti è disattivata');
-    if (!/^[a-z0-9._-]{3,30}$/.test(username)) throw new HttpError(400, 'Nome utente: da 3 a 30 caratteri (lettere, numeri, . _ -)');
+    if (!USERNAME.test(username)) throw new HttpError(400, USERNAME_HELP);
     if (password.length < 8 || password.length > 200) throw new HttpError(400, 'La password deve avere almeno 8 caratteri');
     const hashed = await auth.hashPassword(password);
     if (store.users.has(username)) throw new HttpError(409, 'Questo utente esiste già');
     user = { id: auth.randomToken(12), username, created: Date.now(), ...hashed };
     await store.users.set(username, user);
   }
-  const token = await sessions.create(user.username);
-  return json(res, { user: { username: user.username } }, 200, { 'Set-Cookie': sessions.cookie(token, isHttps(req)) });
+  const session = await sessions.create(user.username);
+  const result = { user: { username: user.username } };
+  if (body.client === 'app') return json(res, { ...result, ...session });
+  return json(res, result, 200, { 'Set-Cookie': sessions.cookie(session.token, isHttps(req)) });
+}
+
+/** Cambio di nome utente e password: serve sempre la password attuale. */
+async function changeAccount(req, res, user) {
+  if (!allowAttempt(clientIp(req))) throw new HttpError(429, 'Troppi tentativi: riprova tra qualche minuto');
+  const body = await readJson(req);
+  if (!await auth.verifyPassword(String(body.currentPassword || ''), user)) {
+    throw new HttpError(403, 'La password attuale è sbagliata');
+  }
+  const username = String(body.username || user.username).trim().toLowerCase();
+  const password = String(body.newPassword || '');
+  if (username !== user.username && !USERNAME.test(username)) throw new HttpError(400, USERNAME_HELP);
+  if (password && (password.length < 8 || password.length > 200)) throw new HttpError(400, 'La password deve avere almeno 8 caratteri');
+  const hashed = password ? await auth.hashPassword(password) : {};
+
+  const oldName = user.username;
+  // Dopo le attese si ricontrolla: nel frattempo il nome potrebbe essere stato preso.
+  if (username !== oldName && store.users.has(username)) throw new HttpError(409, 'Questo nome utente è già usato');
+  const updated = { ...store.users.get(oldName), ...hashed, username };
+  const saves = [store.users.set(username, updated)];
+  if (username !== oldName) saves.push(store.users.delete(oldName));
+  await Promise.all(saves);
+  await sessions.accountChanged(req, oldName, username, Boolean(password));
+  return json(res, { user: { username } });
 }
 
 /* ---------------- Dati dell'utente ---------------- */
@@ -240,14 +271,33 @@ async function userApi(req, res, user, [area, id, sub], query) {
   throw notFound();
 }
 
+/** Permette all'app di chiamare il server. I cookie non vengono mai inviati da questi indirizzi. */
+function allowApp(req, res) {
+  if (!APP_ORIGINS.includes(req.headers.origin)) return false;
+  res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
+  res.setHeader('Vary', 'Origin');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE');
+  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-MyTravels');
+  res.setHeader('Access-Control-Allow-Private-Network', 'true');
+  res.setHeader('Access-Control-Max-Age', '600');
+  return true;
+}
+
 async function api(req, res, url) {
+  const fromApp = allowApp(req, res);
+  if (req.method === 'OPTIONS') return send(res, fromApp ? 204 : 403);
   const parts = url.pathname.split('/').slice(2);
   // Un sito esterno non può aggiungere questa intestazione: blocca le richieste falsificate.
   if (req.method !== 'GET' && req.headers['x-mytravels'] !== '1') throw new HttpError(403, 'Richiesta rifiutata');
   if (parts[0] === 'public') return publicApi(req, res, parts.slice(1));
   if (['me', 'login', 'register', 'logout'].includes(parts[0])) return authApi(req, res, parts[0]);
-  const user = sessions.userOf(req);
+  let user = sessions.userOf(req);
+  // La chiave delle foto vale solo per scaricare un'immagine.
+  if (!user && req.method === 'GET' && parts[0] === 'images' && parts.length === 2) {
+    user = sessions.userOfMediaKey(url.searchParams.get('key'));
+  }
   if (!user) throw new HttpError(401, 'Accesso scaduto', 'login');
+  if (parts[0] === 'account' && parts.length === 1 && req.method === 'POST') return changeAccount(req, res, user);
   return userApi(req, res, user, parts, url.searchParams);
 }
 
@@ -267,7 +317,10 @@ async function staticFile(req, res, url) {
   if (!file.startsWith(WWW + path.sep)) throw notFound();
   let data;
   try { data = await fsp.readFile(file); } catch { throw notFound(); }
-  send(res, 200, data, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+  const headers = { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' };
+  // La pagina permette all'app di collegarsi a qualsiasi server; sul sito si resta al proprio.
+  if (file.endsWith('.html')) headers['Content-Security-Policy'] = WEB_POLICY;
+  send(res, 200, data, headers);
 }
 
 const server = http.createServer(async (req, res) => {

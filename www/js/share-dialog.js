@@ -1,6 +1,7 @@
 // Finestra "Condividi": crea link con scadenza, li modifica e li disattiva.
 
-import { api } from './api.js';
+import { api, serverUrl } from './api.js';
+import * as native from './native.js';
 import { el } from './render.js';
 import { ask, panel, button, toast } from './ui.js';
 
@@ -13,7 +14,8 @@ const PRESETS = [
   ['custom', 'Scegli data e ora…'],
 ];
 
-const linkOf = (token) => `${location.origin}/s/${token}`;
+// Nell'app il link punta al server, non alla pagina interna dell'app.
+const linkOf = (token) => `${serverUrl() || location.origin}/s/${token}`;
 const dateText = (ms) => new Date(ms).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' });
 /** Valore per un campo "datetime-local", nell'ora del dispositivo. */
 const inputValue = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -126,8 +128,11 @@ export async function openShareDialog(album) {
         await reload();
       })),
     );
-    if (navigator.share && !over) {
-      actions.prepend(button('Invia', 'btn', () => navigator.share({ title: album.name, url: field.value }).catch(() => {})));
+    if ((native.available || navigator.share) && !over) {
+      actions.prepend(button('Invia', 'btn', () => run(async () => {
+        if (native.available) await native.shareText(field.value, album.name);
+        else await navigator.share({ title: album.name, url: field.value }).catch(() => {});
+      })));
     }
     node.append(field, status, actions, editor);
     return node;

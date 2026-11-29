@@ -1,11 +1,12 @@
 # MyTravels
 
-Album di viaggio in due versioni con la stessa interfaccia (`www/`):
+Album di viaggio: la stessa interfaccia (`www/`) come **sito web** (`server/` + Docker) e come **app Android**
+(`android/`, Capacitor). Album e foto stanno sul server. Nella schermata di accesso dell'app si sceglie
+**https** (predefinito) o **http** e si scrive solo l'indirizzo (es. `album.esempio.it`, o
+`192.168.1.20:8005` con http in casa). Senza collegamento al server l'app non può mostrare gli album.
 
-- **sito web** (`server/` + Docker): accesso con utente e password, album sul server, link di condivisione con scadenza;
-- **app Android** (`android/`, Capacitor): album salvati solo sul telefono, icone tonde in Home.
-
-Le due versioni **non si sincronizzano**: si passa dall'app al sito con l'esportazione (vedi sotto).
+Nelle **⚙ Impostazioni** si cambiano nome utente e password (cambiando password gli altri dispositivi
+vengono scollegati).
 
 ## Pubblicare il sito con Docker
 
@@ -41,16 +42,6 @@ Dall'elenco album: tre puntini → **Condividi con un link**. Si sceglie la scad
 data e ora a scelta, oppure nessuna). Per ogni link si può cambiare la scadenza o disattivarlo.
 Chi riceve il link sfoglia solo quell'album, nell'ultima versione salvata, senza poterlo modificare.
 
-## Portare sul sito gli album del telefono (temporaneo)
-
-1. Installa l'app versione 0.2.0 **sopra** quella vecchia, senza disinstallare.
-2. Nell'app, in fondo all'elenco album: **Esporta album per il sito**, poi salva o invia il file `.mytravels`.
-3. Sul sito, dopo l'accesso: **Importa album dal telefono** e scegli il file.
-
-Il file contiene tutte le foto: va trattato come privato. A trasferimento finito si possono togliere
-`www/js/transfer.js`, il blocco "Trasferimento album" in `www/js/app.js`, i due elementi in
-`www/index.html` e i metodi `*Export` del plugin Android.
-
 ## Comandi
 
 Sito in locale sul PC: `npm start`, poi apri http://localhost:5178 (i dati finiscono in `data/`).
@@ -70,7 +61,8 @@ Dopo ogni nuova versione aggiorna la sezione NOVITÀ di `builds/LEGGIMI.txt`.
   È escluso da git (il repository è pubblico): conservane una copia a parte e rimettilo
   in `signing/` per compilare su un altro PC.
 - Le build sono di tipo *debug*, adatte al prototipo.
-- Nell'app Android album e foto restano solo sul telefono (IndexedDB), senza copia di sicurezza automatica.
+- L'app accetta anche server in semplice http (utile in casa). In quel caso password e foto viaggiano
+  in chiaro: fuori dalla rete di casa usa https.
 - `seafile-ignore.txt` esclude dalla sincronizzazione dipendenze e file temporanei.
   Su un altro PC esegui `npm install` prima di compilare.
 
@@ -79,13 +71,15 @@ Dopo ogni nuova versione aggiorna la sezione NOVITÀ di `builds/LEGGIMI.txt`.
 | File | Contenuto |
 | --- | --- |
 | `server/` | server web: accesso, dati, link condivisi |
-| `www/js/store*.js` | salvataggio sul telefono o sul server |
+| `www/js/store.js`, `api.js` | album e foto sul server |
+| `www/js/settings.js` | nome utente e password |
+| `www/js/textures*.js` | le fantasie degli sfondi, disegnate via codice |
 | `www/js/auth.js`, `share-dialog.js`, `share.js` | accesso, finestra di condivisione, pagina del link |
 | `android/.../AlbumWidget.java` | icona tonda di un album in Home |
 | `www/js/app.js` | schermate, salvataggio, annulla, cestino, album aperto |
 | `www/js/render.js` | impaginazione di copertine e pagine |
 | `www/js/flip.js` | sfoglio delle pagine |
 | `www/js/gestures.js` | tocco, doppio tocco, scorrimento, trascinamento |
-| `www/js/background.js`, `textures.js` | colori, fantasie, emoji |
+| `www/js/background.js` | menu di colori, fantasie, emoji |
 | `www/js/ui.js` | finestre, ritaglio foto, foto ingrandita |
-| `android/.../HomeShortcutsPlugin.java` | collegamento con il telefono: icone, schermo intero, esportazione |
+| `android/.../HomeShortcutsPlugin.java` | collegamento con il telefono: icone, schermo intero, condivisione |
