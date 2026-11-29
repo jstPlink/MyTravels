@@ -9,40 +9,30 @@ Le due versioni **non si sincronizzano**: si passa dall'app al sito con l'esport
 
 ## Pubblicare il sito con Docker
 
-Sul server, nella cartella del progetto:
-
-```bash
-docker compose up -d --build
-```
+Non servono comandi né file da copiare: nel pannello Docker crea un progetto (stack), incolla il
+contenuto di [`docker-compose.yml`](docker-compose.yml) e premi **Distribuisci**. Il server scarica
+il progetto da GitHub (ramo `main`) e lo compila.
 
 Il sito è su `http://INDIRIZZO-DEL-SERVER:8080`. Al primo accesso scrivi un nome utente e una password:
 se l'utente non esiste, la pagina propone di crearlo.
 
-**Con un dominio e https** (consigliato se il sito è raggiungibile da Internet): fai puntare il dominio
-al server, apri le porte 80 e 443, copia `.env.example` in `.env`, imposta `DOMAIN`,
-`TRUST_PROXY=true` e `BIND_ADDRESS=127.0.0.1`, poi:
+**Aggiornare:** dopo il push su GitHub, distribuisci di nuovo lo stesso progetto. Se il pannello offre
+l'opzione per ricompilare l'immagine (*rebuild*), attivala. Il compose usa il codice su GitHub, quindi
+le modifiche non ancora inviate con push non arrivano sul server.
 
-```bash
-docker compose --profile https up -d --build
-```
-
-Il certificato lo ottiene Caddy da solo. Se hai già un reverse proxy o un tunnel, usa il comando
-senza profilo e puntalo alla porta 8080 (con `TRUST_PROXY=true`).
-
-| Variabile | Effetto |
+| Impostazione nel compose | Effetto |
 | --- | --- |
-| `ALLOW_REGISTRATION` | `true` (predefinito): chiunque apra il sito può creare un utente. **Dopo aver creato i vostri, metti `false`** e riavvia con `docker compose up -d`. |
-| `TRUST_PROXY` | `true` solo dietro un proxy https: rende il cookie sicuro e riconosce l'indirizzo di chi si collega. |
-| `HOST_PORT`, `BIND_ADDRESS` | porta e indirizzo su cui il server risponde. |
+| `ALLOW_REGISTRATION` | `"true"`: chiunque apra il sito può creare un utente. **Dopo aver creato i vostri, metti `"false"`** e distribuisci di nuovo. |
+| `TRUST_PROXY` | `"true"` solo dietro un proxy https: rende il cookie sicuro e riconosce l'indirizzo di chi si collega. |
+| `ports` | il primo numero è la porta del server. |
 
-**Dati e copia di sicurezza:** utenti, album e foto sono nel volume `mytravels-data` (cartella `/data` nel
-contenitore). `docker compose down` non li cancella, `docker compose down -v` sì. Per salvarli:
+Se il sito è raggiungibile da Internet usa **https** (reverse proxy o tunnel verso la porta 8080):
+con il semplice http la password viaggia in chiaro.
 
-```bash
-docker compose cp mytravels:/data ./copia-dati
-```
-
-Non esiste il recupero della password.
+**Dati:** utenti, album e foto sono nel volume `mytravels-data` (cartella `/data` nel contenitore).
+Aggiornando restano. Il nome reale del volume dipende dal nome del progetto: **non rinominarlo** e,
+se lo elimini dal pannello, non eliminare i volumi. Il volume è la cosa da includere nelle copie di
+sicurezza. Non esiste il recupero della password.
 
 ## Link di condivisione
 

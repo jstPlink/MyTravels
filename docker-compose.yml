@@ -1,33 +1,23 @@
-# Avvio semplice:          docker compose up -d --build      -> http://INDIRIZZO-DEL-SERVER:8080
-# Con dominio e https:     copia .env.example in .env, imposta DOMAIN, poi
-#                          docker compose --profile https up -d --build
+# MyTravels: basta incollare questo file nel pannello Docker e premere "Distribuisci".
+# Il progetto viene scaricato da GitHub e compilato sul server: non serve copiare altri file.
 services:
   mytravels:
-    build: .
+    build: https://github.com/jstPlink/MyTravels.git#main
+    image: mytravels:latest
+    # A ogni distribuzione ricompila con l'ultima versione presente su GitHub.
+    pull_policy: build
     restart: unless-stopped
     ports:
-      - "${BIND_ADDRESS:-0.0.0.0}:${HOST_PORT:-8080}:8080"
+      # Il primo numero è la porta del server: cambialo se la 8080 è già occupata.
+      - "8080:8080"
     environment:
-      # Metti "false" dopo aver creato i vostri utenti, se il link è pubblico.
-      ALLOW_REGISTRATION: "${ALLOW_REGISTRATION:-true}"
-      # "true" solo se davanti c'è un proxy https (Caddy, nginx, Traefik, tunnel).
-      TRUST_PROXY: "${TRUST_PROXY:-false}"
+      # Dopo aver creato i vostri utenti metti "false": nessun altro potrà registrarsi.
+      ALLOW_REGISTRATION: "true"
+      # Metti "true" solo se il sito si apre in https tramite un reverse proxy o un tunnel.
+      TRUST_PROXY: "false"
     volumes:
+      # Qui restano utenti, album e foto, anche quando aggiorni.
       - mytravels-data:/data
-
-  caddy:
-    image: caddy:2-alpine
-    profiles: [https]
-    restart: unless-stopped
-    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to mytravels:8080
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - caddy-data:/data
-    depends_on:
-      - mytravels
 
 volumes:
   mytravels-data:
-  caddy-data:
