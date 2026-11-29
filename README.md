@@ -10,15 +10,16 @@ Le due versioni **non si sincronizzano**: si passa dall'app al sito con l'esport
 ## Pubblicare il sito con Docker
 
 Non servono comandi né file da copiare: nel pannello Docker crea un progetto (stack), incolla il
-contenuto di [`docker-compose.yml`](docker-compose.yml) e premi **Distribuisci**. Il server scarica
-il progetto da GitHub (ramo `main`) e lo compila.
+contenuto di [`docker-compose.yml`](docker-compose.yml) e premi **Distribuisci**. Sul server non si
+compila nulla (non serve nemmeno `git`): viene scaricata l'immagine `ghcr.io/jstplink/mytravels`,
+che GitHub costruisce a ogni push su `main` (`.github/workflows/docker.yml`).
 
 Il sito è su `http://INDIRIZZO-DEL-SERVER:8080`. Al primo accesso scrivi un nome utente e una password:
 se l'utente non esiste, la pagina propone di crearlo.
 
-**Aggiornare:** dopo il push su GitHub, distribuisci di nuovo lo stesso progetto. Se il pannello offre
-l'opzione per ricompilare l'immagine (*rebuild*), attivala. Il compose usa il codice su GitHub, quindi
-le modifiche non ancora inviate con push non arrivano sul server.
+**Aggiornare:** fai push su GitHub, aspetta qualche minuto che nella scheda **Actions** il lavoro
+*Immagine Docker* diventi verde, poi distribuisci di nuovo. Se il pannello ha l'opzione per scaricare
+di nuovo l'immagine (*pull*), attivala.
 
 | Impostazione nel compose | Effetto |
 | --- | --- |
