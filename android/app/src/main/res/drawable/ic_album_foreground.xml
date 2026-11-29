@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- pagine di un album aperto -->
+    <path android:fillColor="#F6EAD2" android:pathData="M28,36 Q41,31 53,38 L53,76 Q41,69 28,74 Z"/>
+    <path android:fillColor="#FFF8E9" android:pathData="M55,38 Q67,31 80,36 L80,74 Q67,69 55,76 Z"/>
+    <!-- due foto -->
+    <path android:fillColor="#E58A55" android:pathData="M33,42 L48,43 L48,56 L33,55 Z"/>
+    <path android:fillColor="#4E9C8F" android:pathData="M60,49 L75,47 L75,61 L60,63 Z"/>
+    <!-- cuore -->
+    <path android:fillColor="#B9432F" android:pathData="M67,45 C62,42 62,38 65,38 C66,38 67,39 67,40 C67,39 68,38 69,38 C72,38 72,42 67,45 Z"/>
+</vector>

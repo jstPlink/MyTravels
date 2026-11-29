@@ -1,0 +1,33 @@
+# Avvio semplice:          docker compose up -d --build      -> http://INDIRIZZO-DEL-SERVER:8080
+# Con dominio e https:     copia .env.example in .env, imposta DOMAIN, poi
+#                          docker compose --profile https up -d --build
+services:
+  mytravels:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDRESS:-0.0.0.0}:${HOST_PORT:-8080}:8080"
+    environment:
+      # Metti "false" dopo aver creato i vostri utenti, se il link è pubblico.
+      ALLOW_REGISTRATION: "${ALLOW_REGISTRATION:-true}"
+      # "true" solo se davanti c'è un proxy https (Caddy, nginx, Traefik, tunnel).
+      TRUST_PROXY: "${TRUST_PROXY:-false}"
+    volumes:
+      - mytravels-data:/data
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to mytravels:8080
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+    depends_on:
+      - mytravels
+
+volumes:
+  mytravels-data:
+  caddy-data:

@@ -1,0 +1,18 @@
+node_modules/
+
+# Dati del server (utenti, album, foto) e configurazione locale
+data/
+.env
+*.mytravels
+
+# Chiave che firma le build Android: non va pubblicata
+signing/
+
+# Build
+builds/*.apk
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/build/
+
+.claude/settings.local.json

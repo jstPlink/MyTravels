@@ -1,0 +1,38 @@
+MyTravels - versioni da installare sul telefono Android (Android 8 o successivo)
+=================================================================================
+
+COME INSTALLARE
+1. Manda sul telefono il file MyTravels-vX.Y.Z.apk (usa quello con il numero più alto).
+2. Aprilo dal telefono. La prima volta Android chiede di consentire l'installazione
+   da quell'app (File, WhatsApp, Drive...): consenti e torna indietro.
+3. Tocca "Installa". Se Play Protect avvisa che l'app è sconosciuta, è normale per un
+   prototipo non pubblicato sul Play Store: "Altri dettagli" -> "Installa comunque".
+
+AGGIORNAMENTI
+Installa la versione nuova sopra quella vecchia, SENZA disinstallare:
+gli album restano. Disinstallando l'app si cancellano tutti gli album.
+
+COME SI USA
+- "+ Nuovo album" crea un album. Tocca il + sulla copertina per scegliere la foto,
+  sistemala con zoom, spostamento e rotazione, poi "Conferma".
+- "Salva" (verde) salva i progressi; la freccia accanto annulla l'ultima modifica.
+- Per l'icona tonda in Home con la foto di copertina: accetta la richiesta dopo il primo
+  salvataggio, oppure dall'elenco album tocca i tre puntini -> "Aggiungi icona alla Home".
+- Frecce o scorrimento col dito per girare le pagine. "+ Nuova pagina" ne aggiunge una.
+- Un tocco su una foto la ingrandisce; un altro tocco la chiude.
+- Due tocchi sulla didascalia per scriverla e cambiarne la grandezza.
+- Tieni premuta una foto e trascinala nel cestino rosso per toglierla.
+- "Regola foto" per cambiare zoom e posizione di una foto già inserita.
+- "Modifica sfondo" (solo nelle pagine): colore, fantasia o emoji. Le emoji si
+  trascinano; toccandole si cambiano grandezza, larghezza, altezza e rotazione.
+- Dopo aver salvato, due tocchi sulla copertina aprono l'album a schermo intero
+  (in orizzontale si vedono due pagine). Altri due tocchi tornano in modifica.
+
+NOVITÀ
+v0.2.0
+- L'icona in Home ora è tonda e pulita: solo la foto con il nome, senza il logo marrone.
+  Le icone create prima vanno tolte a mano (tienile premute -> Rimuovi) e aggiunte
+  di nuovo dai tre puntini dell'album.
+- Nuovo pulsante temporaneo "Esporta album per il sito", in fondo all'elenco album:
+  crea un file con tutti gli album da importare nella versione web.
+v0.1.0 - Primo prototipo.
