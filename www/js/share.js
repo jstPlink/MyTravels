@@ -2,7 +2,7 @@
 
 import { api } from './api.js';
 import { registerImage } from './store.js';
-import { fitCaptions } from './render.js';
+import { migrateAlbum, ratioOf } from './modules.js';
 import { Book } from './flip.js';
 import { attachGestures } from './gestures.js';
 import { lightbox, hasOverlay, backOverlay, toast } from './ui.js';
@@ -36,15 +36,15 @@ async function load() {
   // Allo scadere del link la pagina si chiude da sola.
   const left = data.expiresAt === null ? Infinity : data.expiresAt - Date.now();
   if (left < 2 ** 31 - 1) setTimeout(() => fail('Questo link è scaduto'), Math.max(0, left));
-  return data.album;
+  return migrateAlbum(data.album);
 }
 
 attachGestures($('viewer'), book, {
   tap(node) {
-    if (!album || node?.dataset.role !== 'photo') return;
+    if (!album || node?.dataset.role !== 'module') return;
     const page = album.pages.find((p) => p.id === node.closest('.page').dataset.pageId);
-    const index = Number(node.dataset.index);
-    if (page?.photos[index]) lightbox(page.photos[index], page.captions[index]);
+    const module = page?.modules.find((m) => m.id === node.dataset.id);
+    if (module?.type === 'photo' && module.photo) lightbox(module.photo, ratioOf(module));
   },
 });
 
@@ -74,5 +74,3 @@ addEventListener('resize', () => {
     fail(error.message);
   }
 })();
-
-document.fonts.addEventListener?.('loadingdone', () => fitCaptions(document.body));

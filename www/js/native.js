@@ -63,6 +63,10 @@ export function setImmersive(on) {
   shortcuts?.setImmersive({ on });
 }
 
+/** Grandezza delle icone in Home, in percentuale (60-100). */
+export const getIconScale = async () => (await shortcuts.getIconScale()).scale;
+export const setIconScale = (scale) => shortcuts.setIconScale({ scale });
+
 /** Apre il menu di condivisione di Android. */
 export function shareText(text, title) {
   return shortcuts.shareText({ text, title });

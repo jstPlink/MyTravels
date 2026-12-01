@@ -77,6 +77,10 @@ Dopo ogni nuova versione aggiorna la sezione NOVITÀ di `builds/LEGGIMI.txt`.
 | `www/js/auth.js`, `share-dialog.js`, `share.js` | accesso, finestra di condivisione, pagina del link |
 | `android/.../AlbumWidget.java` | icona tonda di un album in Home |
 | `www/js/app.js` | schermate, salvataggio, annulla, cestino, album aperto |
+| `www/js/modules.js` | tipi di modulo e conversione delle pagine vecchie |
+| `www/js/module-editor.js` | menu "Aggiungi" e modifica dei moduli |
+| `www/js/decorations.js` | i disegni delle decorazioni (SVG scritti a mano) |
+| `www/book.css` | bordo e carta dell'album |
 | `www/js/render.js` | impaginazione di copertine e pagine |
 | `www/js/flip.js` | sfoglio delle pagine |
 | `www/js/gestures.js` | tocco, doppio tocco, scorrimento, trascinamento |

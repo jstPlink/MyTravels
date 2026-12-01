@@ -1,13 +1,8 @@
-// "Modifica sfondo": colore, fantasia, emoji.
+// "Modifica sfondo": colore e fantasia.
 
-import { el, stickerStyle, applyBackground } from './render.js';
+import { el, applyBackground } from './render.js';
 import { PATTERN_GROUPS, patternUrl } from './textures.js';
 import { button, sheet, slider } from './ui.js';
-import { uid } from './store.js';
-
-const EMOJI = ('❤️ 💕 ✨ ⭐ 🌟 ☀️ 🌙 ☁️ 🌈 ❄️ 🌸 🌺 🌻 🌼 🌷 🌹 🍀 🌿 🍃 🍁 🌳 🌴 🌲 🌵 ⛰️ 🏔️ 🌋 🏖️ 🏝️ 🌊 🐚 ⛵ '
-  + '✈️ 🚗 🚌 🚆 🚲 🛵 🛳️ 🎈 🧳 🎒 🗺️ 🧭 📍 📷 🎞️ 🎟️ ⛺ 🏕️ 🏰 ⛪ 🏛️ 🗼 🗽 🕌 ⛩️ 🌉 🎡 🇮🇹 🇫🇷 🇪🇸 🇬🇷 🇵🇹 🇬🇧 🇯🇵 🇺🇸 '
-  + '🍝 🍕 🍷 🍇 🍋 🫒 🧀 🍞 🍦 🥐 ☕ 🍹 🥂 🐶 🐱 🐬 🦋 🐞 🐝 🕊️ 🦢 😊 😍 🥰 😎 🤩 😂 👫 💑 💏 🎉 🎁 🎶 💌 🖇️ 📌 🎀').split(' ');
 
 const QUICK_COLORS = ['#ffffff', '#fbf3e0', '#f7d9d9', '#fbe3b8', '#fff4a8', '#d3ecc9', '#c9e6f2', '#d9d2f0', '#8a5a44', '#1f3a5f', '#222222'];
 
@@ -47,7 +42,6 @@ export function openBackgroundMenu(ctx) {
   item('Colore', '', 'wheel-icon', () => openColor(ctx));
   const sample = item('Fantasia', '', '', () => openPatterns(ctx));
   sample.style.backgroundImage = `url(${patternUrl('marmoverde')})`;
-  item('Aggiungi emoji', '😊', '', () => openEmoji(ctx));
 }
 
 function panel(ctx, title, content, options = {}) {
@@ -92,7 +86,10 @@ function openColor(ctx) {
   const setColor = (value) => {
     ctx.live((page) => { page.bg = { type: 'color', value }; }, false);
     const target = ctx.node('.page.inner');
-    if (target) applyBackground(target, ctx.page().bg);
+    if (target) {
+      applyBackground(target, ctx.page().bg);
+      target.classList.toggle('plain', value.toLowerCase() === '#ffffff');
+    }
   };
   const apply = () => { paint(); setColor(toHex(hsvToRgb(hsv.h, hsv.s, hsv.v))); };
 
@@ -157,54 +154,4 @@ function openPatterns(ctx) {
     if (waiting.length) setTimeout(drawNext, 15);
   };
   setTimeout(drawNext, 30);
-}
-
-function openEmoji(ctx) {
-  let handle;
-  const add = (char) => {
-    const n = ctx.page().stickers.length;
-    const s = { id: uid(), char, x: 74 + ((n * 7) % 18) - 6, y: 13 + ((n * 9) % 14), size: 14, sx: 1, sy: 1, rot: 0 };
-    ctx.change((page) => { page.stickers.push(s); });
-    handle.finish();
-    openStickerControls(ctx, s.id);
-  };
-  const row = el('form', 'emoji-input');
-  const input = el('input');
-  input.type = 'text';
-  input.placeholder = 'Oppure scrivi un’emoji dalla tastiera';
-  row.append(input, el('button', 'btn', 'Aggiungi'));
-  row.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const first = new Intl.Segmenter().segment(input.value.trim())[Symbol.iterator]().next().value;
-    if (first) add(first.segment);
-  });
-  const grid = el('div', 'emoji-grid');
-  for (const char of EMOJI) grid.append(button(char, '', () => add(char)));
-  handle = panel(ctx, 'Aggiungi emoji', [row, grid], { onPrevious: () => openBackgroundMenu(ctx) });
-}
-
-export function openStickerControls(ctx, id) {
-  const find = (page) => page.stickers.find((s) => s.id === id);
-  const sticker = find(ctx.page());
-  if (!sticker) return;
-  const node = () => ctx.node(`.sticker[data-id="${id}"]`);
-  const control = (label, key, min, max, step) => slider(label, min, max, step, sticker[key], (v) => {
-    ctx.live((page) => { find(page)[key] = v; }, false);
-    const target = node();
-    if (target) stickerStyle(target, find(ctx.page()));
-  }, { onStart: ctx.begin, onEnd: ctx.end });
-
-  let handle;
-  const remove = button('🗑 Elimina emoji', 'btn danger', () => {
-    handle.finish();
-    ctx.change((page) => { page.stickers = page.stickers.filter((s) => s.id !== id); });
-  });
-  ctx.select(id);
-  handle = panel(ctx, 'Emoji', [
-    control('Grandezza', 'size', 5, 60, 0.5),
-    control('Larghezza', 'sx', 0.4, 3, 0.05),
-    control('Altezza', 'sy', 0.4, 3, 0.05),
-    control('Rotazione', 'rot', -180, 180, 1),
-    remove,
-  ], { onClose: () => ctx.select(null) });
 }

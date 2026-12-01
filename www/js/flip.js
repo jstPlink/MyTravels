@@ -1,7 +1,7 @@
 // Sfoglio realistico: la pagina ruota in 3D attorno alla costola e segue il dito.
 // Modalità a pagina singola (telefono in verticale) o doppia, come un libro aperto.
 
-import { el, fitCaptions } from './render.js';
+import { el } from './render.js';
 
 const DURATION = 620;
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -84,9 +84,23 @@ export class Book {
     if (this.spread && left !== null) book.append(this.place(left, 'left'));
     if (right !== null) book.append(this.place(right, 'right'));
     book.style.transform = `translateX(${this.shiftOf([left, right])}px)`;
-    book.style.setProperty('--board', left !== null && right !== null ? 1 : 0);
+    this.board(book, [left, right]);
     this.host.replaceChildren(book);
-    fitCaptions(book);
+  }
+
+  /** La copertina in pelle sta sotto le pagine interne; la copertina chiusa non ne ha bisogno. */
+  board(book, [left, right]) {
+    const shown = [left, right].filter((i) => i !== null);
+    const inner = shown.some((i) => i === -1 || (i > 0 && !this.isCover(i)));
+    book.classList.add(inner ? 'open' : 'closed');
+    if (!this.spread) return;
+    // Con una sola facciata visibile la copertina si stende solo da quel lato.
+    book.style.setProperty('--from', left === null ? '50%' : '0px');
+    book.style.setProperty('--to', right === null ? '50%' : '0px');
+  }
+
+  isCover(i) {
+    return i === 0 || this.pages[i]?.cover === true;
   }
 
   begin(dir) {
@@ -96,9 +110,6 @@ export class Book {
     const from = views[dir > 0 ? this.view : this.view - 1];
     const to = views[dir > 0 ? this.view + 1 : this.view];
     const book = el('div', `book${this.spread ? ' spread' : ''}`);
-    // La rilegatura si vede solo se il libro resta aperto su entrambi i lati.
-    book.style.setProperty('--board', this.spread && from[0] !== null && to[1] !== null ? 1 : 0);
-
     if (this.spread) {
       if (from[0] !== null) book.append(this.place(from[0], 'left'));
       if (to[1] !== null) book.append(this.place(to[1], 'right'));
@@ -120,8 +131,13 @@ export class Book {
     leaf.append(front, back);
     book.append(leaf);
 
+    // Mentre si sfoglia la copertina resta sotto, larga quanto le due viste.
+    this.board(book, this.spread ? [from[0] ?? to[0], to[1] ?? from[1]] : [null, dir > 0 ? to[1] : from[1]]);
+    if (this.spread) {
+      book.style.setProperty('--from', from[0] === null ? '50%' : '0px');
+      book.style.setProperty('--to', to[1] === null ? '50%' : '0px');
+    }
     this.host.replaceChildren(book);
-    fitCaptions(book);
     this.turning = { dir, from, to, book, leaf, cast, shades: leaf.querySelectorAll('.shade'), progress: 0, raf: 0 };
     this.drag(0);
     return true;

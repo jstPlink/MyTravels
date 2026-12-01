@@ -1,12 +1,10 @@
-// Disegno di copertine e pagine. Tutte le misure sono proporzionali alla pagina (cqw),
+// Disegno di copertine e pagine. Tutte le misure sono proporzionali (cqw),
 // così la pagina piccola in modifica e quella grande dell'album aperto sono identiche.
 
 import { getImage } from './store.js';
 import { patternUrl } from './textures.js';
-
-export const DEFAULT_CAPTION_SIZE = 5.2;
-export const MIN_CAPTION_SIZE = 2.8;
-export const MAX_CAPTION_SIZE = 9;
+import { ratioOf, hasContent, FONTS, PAPERS, TAPES } from './modules.js';
+import { decoUrl, decoInfo } from './decorations.js';
 
 export function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -15,40 +13,47 @@ export function el(tag, className, text) {
   return node;
 }
 
-/** Mantiene lo zoom valido e impedisce che restino bordi vuoti nel riquadro. */
-export function clampPhoto(photo) {
+/** La foto ruotata di 90° scambia larghezza e altezza. */
+function turnedSize(img, rot) {
+  return rot % 180 !== 0 ? [img.h, img.w] : [img.w, img.h];
+}
+
+/**
+ * Mantiene lo zoom valido e impedisce che restino bordi vuoti nel riquadro.
+ * ratio = larghezza / altezza del riquadro; cx e cy sono in frazioni di larghezza e altezza.
+ */
+export function clampPhoto(photo, ratio = 1) {
   const img = getImage(photo.imageId);
   if (!img) return photo;
-  const turned = photo.rot % 180 !== 0;
-  const w = turned ? img.h : img.w;
-  const h = turned ? img.w : img.h;
+  const [w, h] = turnedSize(img, photo.rot);
   photo.zoom = Math.min(6, Math.max(1, photo.zoom));
-  const limitX = ((w / Math.min(w, h)) * photo.zoom - 1) / 2;
-  const limitY = ((h / Math.min(w, h)) * photo.zoom - 1) / 2;
+  const cover = Math.max(1 / w, 1 / ratio / h) * photo.zoom; // riquadro largo 1
+  const limitX = Math.max(0, (w * cover - 1) / 2);
+  const limitY = Math.max(0, (h * cover * ratio - 1) / 2);
   photo.cx = Math.min(limitX, Math.max(-limitX, photo.cx));
   photo.cy = Math.min(limitY, Math.max(-limitY, photo.cy));
   return photo;
 }
 
-export function placeImage(node, photo) {
+export function placeImage(node, photo, ratio = 1) {
   const img = getImage(photo.imageId);
   if (!img) return;
-  const short = Math.min(img.w, img.h);
-  // Il riquadro è quadrato: percentuali di larghezza e altezza coincidono.
-  node.style.width = `${(img.w / short) * photo.zoom * 100}%`;
-  node.style.height = `${(img.h / short) * photo.zoom * 100}%`;
+  const [w, h] = turnedSize(img, photo.rot);
+  const cover = Math.max(1 / w, 1 / ratio / h) * photo.zoom;
+  node.style.width = `${img.w * cover * 100}%`;
+  node.style.height = `${img.h * cover * ratio * 100}%`;
   node.style.left = `${50 + photo.cx * 100}%`;
   node.style.top = `${50 + photo.cy * 100}%`;
   node.style.transform = `translate(-50%, -50%) rotate(${photo.rot}deg)`;
 }
 
-export function frame(photo) {
+export function frame(photo, ratio = 1) {
   const box = el('div', 'frame');
   const image = el('img');
   image.alt = '';
   image.draggable = false;
   image.src = getImage(photo.imageId)?.url ?? '';
-  placeImage(image, photo);
+  placeImage(image, photo, ratio);
   box.append(image);
   return box;
 }
@@ -77,11 +82,99 @@ function renderCover(photo, role, editing) {
   return page;
 }
 
-export function stickerStyle(node, s) {
-  node.style.left = `${s.x}%`;
-  node.style.top = `${s.y}%`;
-  node.style.fontSize = `${s.size}cqw`;
-  node.style.transform = `translate(-50%, -50%) rotate(${s.rot}deg) scale(${s.sx}, ${s.sy})`;
+/* ---------------- Moduli ---------------- */
+
+const known = (list, value, fallback) => (value in list ? value : fallback);
+
+function written(text, placeholder) {
+  const span = el('span', text ? '' : 'placeholder', text || placeholder);
+  return span;
+}
+
+const bodies = {
+  photo(m) {
+    const body = el('div', `m-body shape-${m.shape} frame-${m.frame}`);
+    if (m.photo) {
+      const picture = frame(m.photo, ratioOf(m));
+      picture.style.aspectRatio = ratioOf(m);
+      body.append(picture);
+    } else {
+      const empty = el('div', 'm-empty');
+      empty.style.aspectRatio = ratioOf(m);
+      empty.append(el('b', '', '🖼️'), el('span', '', 'Tocca 2 volte per scegliere la foto'));
+      body.append(empty);
+    }
+    return body;
+  },
+  text(m) {
+    const body = el('div', `m-body font-${known(FONTS, m.font, 'script')} paper-${known(PAPERS, m.paper, 'none')}`);
+    body.style.fontSize = `${m.size}cqw`;
+    body.style.color = m.color;
+    body.style.textAlign = m.align;
+    body.append(written(m.text, 'Tocca 2 volte per scrivere'));
+    return body;
+  },
+  postit(m) {
+    const body = el('div', 'm-body');
+    body.style.fontSize = `${m.size}cqw`;
+    body.style.backgroundColor = m.color;
+    body.append(written(m.text, 'Tocca 2 volte per scrivere'));
+    return body;
+  },
+  place(m) {
+    const body = el('div', 'm-body');
+    const text = el('div', 'm-place-text');
+    text.append(written(m.text, 'Tocca 2 volte: dove eravate?'));
+    if (m.date) text.append(el('small', '', m.date));
+    body.append(el('i', '', '📍'), text);
+    return body;
+  },
+  stamp(m) {
+    const body = el('div', 'm-body');
+    body.style.color = m.color;
+    const name = written(m.text, 'Tocca 2 volte');
+    // I nomi lunghi si rimpiccioliscono per restare dentro il cerchio.
+    name.style.fontSize = `${Math.min(17, 115 / Math.max(6, (m.text || 'Tocca 2 volte').length))}cqw`;
+    body.append(el('i', '', '★ ★ ★'), name, el('small', '', m.date));
+    return body;
+  },
+  deco(m) {
+    const body = el('div', 'm-body');
+    const image = el('img');
+    image.alt = decoInfo(m.kind)?.label ?? '';
+    image.draggable = false;
+    image.src = decoUrl(m.kind);
+    if (m.flip) image.style.transform = 'scaleX(-1)';
+    body.append(image);
+    return body;
+  },
+  tape: (m) => el('div', `m-body tape-${known(TAPES, m.style, 'beige')}`),
+  emoji(m) {
+    const body = el('div', 'm-body', m.char);
+    body.style.transform = `scale(${m.sx ?? 1}, ${m.sy ?? 1})`;
+    return body;
+  },
+};
+
+export function placeModule(node, m) {
+  node.style.left = `${m.x}%`;
+  node.style.top = `${m.y}%`;
+  node.style.width = `${m.w}%`;
+  node.style.transform = `translate(-50%, -50%) rotate(${m.rot}deg)`;
+}
+
+function renderModule(m, editing) {
+  const node = el('div', `module m-${m.type}`);
+  node.dataset.role = 'module';
+  node.dataset.id = m.id;
+  node.append(bodies[m.type](m));
+  if (editing) {
+    const handle = el('i', 'handle', '⤡');
+    handle.setAttribute('aria-label', 'Trascina per ridimensionare e ruotare');
+    node.append(handle);
+  }
+  placeModule(node, m);
+  return node;
 }
 
 function renderInner(data, editing) {
@@ -89,41 +182,14 @@ function renderInner(data, editing) {
   page.dataset.role = 'page';
   page.dataset.pageId = data.id;
   applyBackground(page, data.bg);
-  for (let i = 0; i < 3; i++) {
-    const photo = data.photos[i];
-    if (!photo && !editing) continue; // album aperto: niente riquadri vuoti
-
-    const slot = el('div', `photo photo-${i}`);
-    slot.dataset.index = i;
-    if (photo) {
-      slot.classList.add('filled');
-      slot.dataset.role = 'photo';
-      slot.append(frame(photo));
-    } else {
-      const add = el('button', 'add-box', '+');
-      add.dataset.role = 'add-photo';
-      add.dataset.index = i;
-      slot.append(add);
-    }
-    page.append(slot);
-
-    const caption = data.captions[i];
-    if (!caption.text && !editing) continue;
-    const box = el('div', `caption caption-${i}`);
-    box.dataset.role = 'caption';
-    box.dataset.index = i;
-    const span = el('span', '', caption.text || 'Tocca 2 volte per scrivere');
-    if (caption.text) span.style.fontSize = `${caption.size}cqw`;
-    else box.classList.add('empty');
-    box.append(span);
-    page.append(box);
+  const white = !data.bg || (data.bg.type === 'color' && data.bg.value.toLowerCase() === '#ffffff');
+  page.classList.toggle('plain', white);
+  for (const m of data.modules) {
+    if (!(m.type in bodies) || (!editing && !hasContent(m))) continue;
+    page.append(renderModule(m, editing));
   }
-  for (const s of data.stickers) {
-    const node = el('div', 'sticker', s.char);
-    node.dataset.role = 'sticker';
-    node.dataset.id = s.id;
-    stickerStyle(node, s);
-    page.append(node);
+  if (editing && !data.modules.length) {
+    page.append(el('div', 'page-empty', 'Pagina vuota: tocca “＋ Aggiungi” qui sotto'));
   }
   return page;
 }
@@ -136,17 +202,4 @@ export function renderEntry(album, entry, editing) {
   else node = renderInner(album.pages[entry.index], editing);
   if (editing) node.classList.add('editing');
   return node;
-}
-
-/** Se una didascalia non sta nel suo rettangolo, riduce leggermente il carattere per tenerla in ordine. */
-export function fitCaptions(root) {
-  for (const box of root.querySelectorAll('.caption:not(.empty)')) {
-    if (!box.clientHeight) continue;
-    const span = box.firstElementChild;
-    let size = parseFloat(span.style.fontSize);
-    for (let n = 0; n < 30 && size > 2 && span.offsetHeight > box.clientHeight; n++) {
-      size -= 0.25;
-      span.style.fontSize = `${size}cqw`;
-    }
-  }
 }

@@ -4,6 +4,9 @@
 export const isApp = Boolean(window.Capacitor?.isNativePlatform?.());
 
 const KEY = 'mytravels.session';
+/** Versione minima del server: la 2 capisce le pagine a moduli. */
+export const SERVER_FORMAT = 2;
+export const OLD_SERVER = 'Il server va aggiornato prima di usare questa versione';
 
 function read() {
   try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; }

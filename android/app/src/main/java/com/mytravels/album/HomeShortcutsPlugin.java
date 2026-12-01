@@ -120,6 +120,19 @@ public class HomeShortcutsPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getIconScale(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("scale", AlbumWidget.getScale(getContext()));
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void setIconScale(PluginCall call) {
+        AlbumWidget.setScale(getContext(), call.getInt("scale", AlbumWidget.MAX_SCALE));
+        call.resolve();
+    }
+
+    @PluginMethod
     public void setImmersive(PluginCall call) {
         final boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
         getActivity().runOnUiThread(() -> {

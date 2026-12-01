@@ -1,6 +1,6 @@
 // Finestre, pannelli, ritaglio foto e foto ingrandita.
 
-import { el, frame, placeImage, clampPhoto, MIN_CAPTION_SIZE, MAX_CAPTION_SIZE } from './render.js';
+import { el, frame, placeImage, clampPhoto } from './render.js';
 
 const overlays = document.getElementById('overlays');
 const stack = []; // sovrapposizioni aperte, per il tasto "indietro" di Android
@@ -125,43 +125,19 @@ export function sheet(title, content, { onClose, onPrevious } = {}) {
   return handle;
 }
 
-export function captionEditor(caption) {
-  return new Promise((resolve) => {
-    let size = caption.size;
-    const back = el('div', 'backdrop top');
-    const box = el('div', 'dialog');
-    const area = el('textarea');
-    area.rows = 3;
-    area.maxLength = 90;
-    area.value = caption.text;
-    area.placeholder = 'Scrivi la didascalia 😊';
-    const range = slider('Grandezza', MIN_CAPTION_SIZE, MAX_CAPTION_SIZE, 0.2, size, (v) => setSize(v));
-    function setSize(v) {
-      size = Math.min(MAX_CAPTION_SIZE, Math.max(MIN_CAPTION_SIZE, Math.round(v * 10) / 10));
-      range.input.value = size;
-      area.style.fontSize = `${size * 5}px`;
-    }
-    const sizes = el('div', 'size-row');
-    sizes.append(button('A−', 'btn', () => setSize(size - 0.4)), button('A+', 'btn', () => setSize(size + 0.4)));
-    let handle;
-    const finish = (v) => { handle.close(); resolve(v); };
-    const row = el('div', 'buttons');
-    row.append(
-      button('Annulla', 'btn', () => finish(null)),
-      button('Fatto', 'btn primary', () => finish({ text: area.value.trim(), size })),
-    );
-    box.append(el('h2', '', 'Didascalia'), area, range, sizes, row);
-    back.append(box);
-    handle = open(back, () => finish(null));
-    setSize(size);
-    area.focus();
-  });
+/** Finestra in alto con contenuto libero (i pulsanti li mette chi la apre). */
+export function dialog(title, content, onBack) {
+  const back = el('div', 'backdrop top');
+  const box = el('div', 'dialog');
+  box.append(el('h2', '', title), ...content);
+  back.append(box);
+  return open(back, onBack);
 }
 
 /** Zoom, spostamento e rotazione. La foto copre sempre tutto il riquadro. */
-export function cropEditor(photo, title) {
+export function cropEditor(photo, title, ratio = 1, round = false) {
   return new Promise((resolve) => {
-    const work = clampPhoto({ ...photo });
+    const work = clampPhoto({ ...photo }, ratio);
     const root = el('div', 'cropper');
     let handle;
     const finish = (v) => { handle.close(); removeEventListener('resize', size); resolve(v); };
@@ -174,22 +150,22 @@ export function cropEditor(photo, title) {
     );
 
     const area = el('div', 'crop-area');
-    const box = el('div', 'crop-frame');
-    let picture = frame(work);
+    const box = el('div', round ? 'crop-frame round' : 'crop-frame');
+    const picture = frame(work, ratio);
     box.append(picture, el('div', 'crop-grid'));
     area.append(box);
 
     const zoom = slider('Zoom', 1, 6, 0.01, work.zoom, (v) => { work.zoom = v; update(); });
     function update() {
-      clampPhoto(work);
-      placeImage(picture.firstChild, work);
+      clampPhoto(work, ratio);
+      placeImage(picture.firstChild, work, ratio);
       zoom.input.value = work.zoom;
     }
     const tools = el('div', 'buttons');
     tools.append(
       button('⟳ Ruota', 'btn', () => {
         work.rot = (work.rot + 90) % 360;
-        [work.cx, work.cy] = [-work.cy, work.cx];
+        [work.cx, work.cy] = [-work.cy / ratio, work.cx * ratio];
         update();
       }),
       button('Centra e adatta', 'btn', () => { Object.assign(work, { zoom: 1, cx: 0, cy: 0 }); update(); }),
@@ -198,8 +174,9 @@ export function cropEditor(photo, title) {
     handle = open(root, () => finish(null));
 
     function size() {
-      const side = Math.max(80, Math.min(area.clientWidth, area.clientHeight) - 4);
-      box.style.width = box.style.height = `${side}px`;
+      const width = Math.max(80, Math.min(area.clientWidth, area.clientHeight * ratio) - 4);
+      box.style.width = `${width}px`;
+      box.style.height = `${width / ratio}px`;
     }
     size();
     addEventListener('resize', size);
@@ -243,21 +220,16 @@ export function cropEditor(photo, title) {
   });
 }
 
-/** Foto singola ingrandita con la sua didascalia; un altro tocco la chiude. */
-export function lightbox(photo, caption) {
+/** Foto singola ingrandita; un altro tocco la chiude. */
+export function lightbox(photo, ratio = 1) {
   const root = el('div', 'lightbox');
   const figure = el('figure');
-  const picture = frame(photo);
-  const landscape = innerWidth > innerHeight;
-  const side = landscape ? Math.min(innerHeight * 0.88, innerWidth * 0.6) : Math.min(innerWidth * 0.92, innerHeight * 0.68);
-  picture.style.width = picture.style.height = `${side - 20}px`;
+  const picture = frame(photo, ratio);
+  const width = Math.min(innerWidth * 0.92, innerHeight * 0.82 * ratio) - 20;
+  picture.style.width = `${width}px`;
+  picture.style.height = `${width / ratio}px`;
   figure.append(picture);
   root.append(figure);
-  if (caption?.text) {
-    const text = el('div', 'big-caption', caption.text);
-    text.style.fontSize = `${Math.min(48, Math.max(18, caption.size * 5.8))}px`;
-    root.append(text);
-  }
   const handle = open(root);
   root.addEventListener('click', () => handle.close());
 }

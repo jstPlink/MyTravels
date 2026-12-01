@@ -74,9 +74,10 @@ function createStore(root) {
     return docs.filter(Boolean).sort((a, b) => b.created - a.created);
   }
 
-  const imagesOf = (album) => new Set(
-    [album.cover, album.back, ...album.pages.flatMap((p) => p.photos)].filter(Boolean).map((p) => p.imageId),
-  );
+  const imagesOf = (album) => {
+    const inPage = (page) => [...(page.photos ?? []), ...(page.modules ?? []).map((m) => m.photo)];
+    return new Set([album.cover, album.back, ...album.pages.flatMap(inPage)].filter(Boolean).map((p) => p.imageId));
+  };
 
   const getImageMeta = (userId, id) => readJsonFile(`${imageFile(userId, id)}.json`, null);
 

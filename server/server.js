@@ -22,6 +22,8 @@ const APP_ORIGINS = ['https://localhost', 'http://localhost', 'capacitor://local
 const USERNAME = /^[a-z0-9._-]{3,30}$/;
 const USERNAME_HELP = 'Nome utente: da 3 a 30 caratteri (lettere, numeri, . _ -)';
 const WEB_POLICY = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'";
+/** Le pagine a moduli esistono dal formato 2: l'app lo controlla prima di usare il server. */
+const DATA_FORMAT = 2;
 const SHARE_TOKEN = /^[A-Za-z0-9_-]{20,64}$/;
 
 const store = createStore(DATA_DIR);
@@ -84,12 +86,18 @@ function checkId(id) {
   return id;
 }
 
+const photoOk = (p) => p === null || p === undefined || (typeof p === 'object' && ID.test(p.imageId));
+const moduleOk = (m) => m && typeof m.type === 'string' && typeof m.id === 'string'
+  && [m.x, m.y, m.w, m.rot].every(Number.isFinite) && photoOk(m.photo);
+/** Pagina a moduli, oppure nel vecchio formato a tre foto. */
+const pageOk = (p) => Boolean(p) && (p.modules
+  ? Array.isArray(p.modules) && p.modules.every(moduleOk)
+  : Array.isArray(p.photos) && p.photos.every(photoOk) && Array.isArray(p.captions) && Array.isArray(p.stickers));
+
 function checkAlbum(album, id) {
-  const photoOk = (p) => p === null || p === undefined || (typeof p === 'object' && ID.test(p.imageId));
   const ok = album.id === id && typeof album.name === 'string' && album.name.length <= 100
     && photoOk(album.cover) && photoOk(album.back) && Array.isArray(album.pages)
-    && album.pages.every((p) => p && Array.isArray(p.photos) && p.photos.every(photoOk)
-      && Array.isArray(p.captions) && Array.isArray(p.stickers));
+    && album.pages.every(pageOk);
   if (!ok) throw new HttpError(400, 'Album non valido');
   return album;
 }
@@ -138,7 +146,7 @@ async function publicApi(req, res, [token, kind, imageId]) {
 async function authApi(req, res, action) {
   if (action === 'me' && req.method === 'GET') {
     const user = sessions.userOf(req);
-    return json(res, { user: user && { username: user.username }, registration: ALLOW_REGISTRATION });
+    return json(res, { user: user && { username: user.username }, registration: ALLOW_REGISTRATION, format: DATA_FORMAT });
   }
   if (req.method !== 'POST') throw notFound();
   if (action === 'logout') {

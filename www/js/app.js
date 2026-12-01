@@ -1,14 +1,16 @@
 // MyTravels: elenco album, modalità modifica e album aperto.
 
 import * as store from './store.js';
-import { el, frame, renderEntry, fitCaptions, DEFAULT_CAPTION_SIZE } from './render.js';
+import { el, frame, renderEntry, placeModule, clampPhoto } from './render.js';
+import { newModule, migrateAlbum, ratioOf, MIN_WIDTH, MAX_WIDTH } from './modules.js';
+import { editModule, openAddMenu, openEmojiPicker, openDecoPicker } from './module-editor.js';
 import { Book } from './flip.js';
 import { attachGestures } from './gestures.js';
-import { ask, askText, toast, cropEditor, captionEditor, lightbox, hasOverlay, backOverlay, closeAllOverlays } from './ui.js';
-import { openBackgroundMenu, openStickerControls } from './background.js';
+import { ask, askText, toast, sheet, cropEditor, lightbox, hasOverlay, backOverlay, closeAllOverlays } from './ui.js';
+import { openBackgroundMenu } from './background.js';
 import { entries, setupViewer } from './viewer-pages.js';
 import * as native from './native.js';
-import { api, isApp, serverUrl, onSessionExpired } from './api.js';
+import { api, isApp, serverUrl, onSessionExpired, ApiError, SERVER_FORMAT, OLD_SERVER } from './api.js';
 import { signIn } from './auth.js';
 import { openSettings } from './settings.js';
 import { openShareDialog } from './share-dialog.js';
@@ -18,13 +20,7 @@ const $ = (id) => document.getElementById(id);
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const MAX_UNDO = 100;
 
-const newPage = () => ({
-  id: store.uid(),
-  photos: [null, null, null],
-  captions: [0, 1, 2].map(() => ({ text: '', size: DEFAULT_CAPTION_SIZE })),
-  bg: null,
-  stickers: [],
-});
+const newPage = () => ({ id: store.uid(), bg: null, modules: [] });
 const newAlbum = (name) => ({ id: store.uid(), name, created: Date.now(), cover: null, back: null, pages: [newPage()] });
 
 let screen = 'home';
@@ -34,10 +30,10 @@ let history = [];
 let pendingSnapshot = null;
 let position = 0;   // 0 copertina, 1..N pagine, N+1 retro
 let isNew = false;
-let selectedSticker = null;
+let selected = null; // id del modulo selezionato
 let panelOpen = false;
 
-const editBook = new Book($('editBook'), { onChange: () => { position = editBook.index; updateChrome(); markSelected(); } });
+const editBook = new Book($('editBook'), { onChange: () => { position = editBook.index; selected = null; updateChrome(); markSelected(); } });
 const viewBook = new Book($('viewBook'));
 
 const isDirty = () => draft && JSON.stringify(draft) !== JSON.stringify(saved);
@@ -157,14 +153,14 @@ async function openAlbum(id) {
     return;
   }
   closeAllOverlays();
-  const recovered = await store.getDraft(id);
-  saved = album;
-  draft = clone(recovered ?? album);
-  history = recovered ? [JSON.stringify(album)] : [];
+  const recovered = migrateAlbum(await store.getDraft(id));
+  saved = migrateAlbum(album);
+  draft = clone(recovered ?? saved);
+  history = recovered ? [JSON.stringify(saved)] : [];
   pendingSnapshot = null;
   position = 0;
   isNew = false;
-  selectedSticker = null;
+  selected = null;
   panelOpen = false;
   $('editor').style.paddingBottom = '';
   show('editor');
@@ -175,8 +171,8 @@ async function openAlbum(id) {
 function layoutEditor() {
   if (screen !== 'editor' || !draft) return;
   const stage = $('editStage');
-  const side = Math.floor(Math.max(120, Math.min(stage.clientWidth - 24, stage.clientHeight - 8)));
-  const list = entries(draft).map((entry) => ({ render: () => renderEntry(draft, entry, true) }));
+  const side = Math.floor(Math.max(120, Math.min(stage.clientWidth - 34, stage.clientHeight - 32)));
+  const list = entries(draft).map((entry) => ({ cover: entry.type !== 'page', render: () => renderEntry(draft, entry, true) }));
   position = Math.min(position, list.length - 1);
   editBook.setup({ pages: list, spread: false, width: side, height: side, index: position });
   updateChrome();
@@ -199,7 +195,8 @@ function updateChrome() {
   $('btnAddPage').hidden = entry.type === 'back';
   $('btnDelPage').hidden = entry.type !== 'page';
   const coverPhoto = entry.type === 'cover' ? draft.cover : entry.type === 'back' ? draft.back : null;
-  $('btnCrop').hidden = !(coverPhoto || (entry.type === 'page' && currentPage().photos.some(Boolean)));
+  $('btnCrop').hidden = !coverPhoto;
+  $('btnAdd').hidden = entry.type !== 'page';
   $('editPrev').hidden = position === 0;
   $('editNext').hidden = position === entries(draft).length - 1;
   $('btnUndo').disabled = history.length === 0;
@@ -212,7 +209,7 @@ function updateChrome() {
   } else if (entry.type === 'back') {
     hint = draft.back ? 'Tieni premuta la foto e trascinala nel cestino per toglierla' : 'Tocca + per la foto della copertina posteriore';
   } else {
-    hint = 'Un tocco ingrandisce la foto · due tocchi sulla didascalia per scrivere · tieni premuta una foto per il cestino';
+    hint = 'Un dito sposta · due dita ingrandiscono e ruotano · due tocchi per modificare · trascina nel cestino per eliminare';
   }
   $('hint').textContent = hint;
 }
@@ -242,7 +239,7 @@ function undo() {
   if (!previous) return;
   closeAllOverlays();
   reservePanel(false, false);
-  selectedSticker = null;
+  selected = null;
   draft = JSON.parse(previous);
   refresh();
 }
@@ -300,7 +297,7 @@ async function leaveEditor() {
   const id = draft.id;
   await store.deleteDraft(id);
   // Un album appena creato e lasciato vuoto non viene conservato.
-  const blank = isNew && !saved.cover && !saved.back && saved.pages.every((p) => !p.photos.some(Boolean) && !p.stickers.length && !p.bg);
+  const blank = isNew && !saved.cover && !saved.back && saved.pages.every((p) => !p.modules.length && !p.bg);
   if (blank) await store.deleteAlbum(id);
   await showHome();
   return true;
@@ -317,58 +314,139 @@ function pickFile() {
   });
 }
 
-function setPhoto(album, target, photo) {
-  if (target.type === 'page') album.pages.find((p) => p.id === target.pageId).photos[target.slot] = photo;
-  else album[target.type] = photo;
-}
-
-async function choosePhoto(target) {
-  const albumId = draft.id;
+/** Sceglie un'immagine dalla galleria e la carica; restituisce il suo id oppure null. */
+async function pickImage() {
   const file = await pickFile();
-  if (!file) return;
-  let imageId;
+  if (!file) return null;
   try {
     toast('Carico la foto…', 8000);
-    imageId = await store.importImage(file);
+    const imageId = await store.importImage(file);
     toast('Foto caricata', 900);
+    return imageId;
   } catch (error) {
     console.error(error);
-    toast('Non riesco a leggere questa immagine', 4000);
-    return;
+    toast(error.status === undefined ? 'Non riesco a leggere questa immagine' : error.message, 4000);
+    return null;
   }
-  const photo = await cropEditor({ imageId, zoom: 1, cx: 0, cy: 0, rot: 0 }, 'Sistema la foto');
-  if (photo && draft?.id === albumId) change(() => setPhoto(draft, target, photo));
 }
 
-async function recrop(target, photo) {
-  const result = await cropEditor(photo, 'Sistema la foto');
-  if (result) change(() => setPhoto(draft, target, result));
+const freshPhoto = (imageId) => ({ imageId, zoom: 1, cx: 0, cy: 0, rot: 0 });
+
+/** side: 'cover' oppure 'back' */
+async function chooseCover(side) {
+  const albumId = draft.id;
+  const imageId = await pickImage();
+  if (!imageId) return;
+  const photo = await cropEditor(freshPhoto(imageId), 'Sistema la foto');
+  if (photo && draft?.id === albumId) change(() => { draft[side] = photo; });
 }
 
-async function cropFromToolbar() {
-  const entry = currentEntry();
-  if (entry.type !== 'page') {
-    await recrop({ type: entry.type }, draft[entry.type]);
-    return;
+async function recropCover() {
+  const side = currentEntry().type;
+  const photo = await cropEditor(draft[side], 'Sistema la foto');
+  if (photo) change(() => { draft[side] = photo; });
+}
+
+/* ---------------- Moduli ---------------- */
+
+/** Cerca per id: dopo "annulla" gli oggetti della bozza sono nuovi. */
+function findModule(pageId, id) {
+  const page = draft?.pages.find((p) => p.id === pageId);
+  return { page, module: page?.modules.find((m) => m.id === id) };
+}
+
+function markSelected() {
+  for (const node of $('editBook').querySelectorAll('.module')) node.classList.toggle('selected', node.dataset.id === selected);
+}
+
+function select(id) {
+  selected = id;
+  markSelected();
+}
+
+const moduleNode = (id) => $('editBook').querySelector(`.module[data-id="${CSS.escape(id)}"]`);
+
+/** Pannello in basso, con la pagina che resta visibile sopra. */
+function openPanel(title, content) {
+  reservePanel(true);
+  return sheet(title, content, { onClose: () => reservePanel(false) });
+}
+
+function actOnModule(pageId, id, action) {
+  const { page, module } = findModule(pageId, id);
+  if (!module) return;
+  change(() => {
+    const others = page.modules.filter((m) => m !== module);
+    if (action === 'front') page.modules = [...others, module];
+    if (action === 'back') page.modules = [module, ...others];
+    if (action === 'delete') page.modules = others;
+    if (action === 'duplicate') {
+      const copy = { ...clone(module), id: store.uid(), x: Math.min(92, module.x + 6), y: Math.min(92, module.y + 6) };
+      page.modules.push(copy);
+      selected = copy.id;
+    }
+  });
+  if (action === 'delete') {
+    selected = null;
+    toast('Eliminato. Puoi recuperarlo con la freccia “annulla”');
   }
+}
+
+function openModule(id, options) {
+  const pageId = currentPage().id;
+  const albumId = draft.id;
+  const current = () => findModule(pageId, id).module;
+  const patch = (values) => { const m = current(); if (m) Object.assign(m, values); };
+  select(id);
+  editModule({
+    module: current,
+    change: (values) => change(() => patch(values)),
+    begin,
+    end,
+    live(values) { patch(values); refresh(); },
+    act: (action) => actOnModule(pageId, id, action),
+    openPanel,
+    async pickImage() {
+      const imageId = await pickImage();
+      const module = current();
+      if (!imageId || !module || draft?.id !== albumId) return;
+      const ratio = ratioOf(module);
+      const result = await cropEditor(freshPhoto(imageId), 'Sistema la foto', ratio, module.shape === 'round');
+      // Annullando il ritaglio la foto resta, centrata: si potrà regolare dopo.
+      if (draft?.id === albumId) change(() => patch({ photo: result ?? clampPhoto(freshPhoto(imageId), ratio) }));
+    },
+  }, options);
+}
+
+function addModule(type, extra) {
   const page = currentPage();
-  const filled = [0, 1, 2].filter((i) => page.photos[i]);
-  let slot = filled[0];
-  if (filled.length > 1) {
-    const names = ['In alto a sinistra', 'Al centro a destra', 'In basso a sinistra'];
-    slot = await ask('Quale foto vuoi regolare?', '', [
-      ...filled.map((i) => ({ label: names[i], value: i })),
-      { label: 'Annulla', value: null },
-    ], { column: true });
-    if (slot === null) return;
+  const module = newModule(type, extra);
+  // Al centro; se è occupato, un poco più in là perché si veda che sono due.
+  while (page.modules.some((m) => Math.abs(m.x - module.x) < 2 && Math.abs(m.y - module.y) < 2) && module.x < 80) {
+    module.x += 5;
+    module.y += 5;
   }
-  await recrop({ type: 'page', pageId: page.id, slot }, page.photos[slot]);
+  change(() => { page.modules.push(module); });
+  select(module.id);
 }
 
-async function editCaption(index) {
-  const page = currentPage();
-  const result = await captionEditor(page.captions[index]);
-  if (result) change(() => { draft.pages.find((p) => p.id === page.id).captions[index] = result; });
+function openAdd() {
+  if (editBook.turning || currentEntry().type !== 'page') return;
+  closePanels();
+  openAddMenu(openPanel, (type) => {
+    if (type === 'emoji') {
+      openEmojiPicker(openPanel, 'Scegli un’emoji', (char) => addModule('emoji', { char }));
+      return;
+    }
+    if (type === 'deco') {
+      openDecoPicker(openPanel, 'Decorazioni', (kind, w) => addModule('deco', { kind, w }));
+      return;
+    }
+    addModule(type);
+    // I moduli di solo testo si scrivono subito.
+    if (['text', 'postit', 'place', 'stamp'].includes(type)) openModule(selected, { fresh: true });
+    else if (type === 'photo') toast('Spostala dove vuoi · due tocchi per scegliere la foto', 3500);
+  });
 }
 
 /* --- pagine --- */
@@ -384,9 +462,8 @@ function addPage() {
 
 async function deletePage() {
   const page = currentPage();
-  const used = page.photos.some(Boolean) || page.stickers.length || page.captions.some((c) => c.text);
-  if (used) {
-    const sure = await ask('Eliminare questa pagina?', 'Foto, didascalie ed emoji della pagina verranno tolte. Puoi ripensarci con la freccia “annulla”.', [
+  if (page.modules.length) {
+    const sure = await ask('Eliminare questa pagina?', 'Tutto quello che c’è sopra verrà tolto. Puoi ripensarci con la freccia “annulla”.', [
       { label: 'No', value: false },
       { label: 'Elimina', value: true, style: 'danger' },
     ]);
@@ -398,10 +475,12 @@ async function deletePage() {
   });
 }
 
-/* --- emoji e pannello sfondo --- */
+/* --- pannelli --- */
 
-function markSelected() {
-  for (const node of $('editBook').querySelectorAll('.sticker')) node.classList.toggle('selected', node.dataset.id === selectedSticker);
+function closePanels() {
+  if (!panelOpen) return;
+  closeAllOverlays();
+  reservePanel(false);
 }
 
 /** Quando il pannello è aperto la pagina si rimpicciolisce e resta tutta visibile. */
@@ -425,63 +504,104 @@ const backgroundContext = {
     if (redraw) refresh();
   },
   node: (selector) => $('editBook').querySelector(selector),
-  select(id) { selectedSticker = id; markSelected(); },
   reservePanel: (open) => reservePanel(open),
 };
 
 /* --- gesti in modifica --- */
 
-let dragging = null;
+let dragging = null; // foto di copertina trascinata verso il cestino
+let moving = null;   // modulo che si sta spostando, ridimensionando o ruotando
 
 function overTrash(x, y) {
   const r = $('trash').getBoundingClientRect();
-  return x > r.left - 28 && x < r.right + 28 && y > r.top - 28 && y < r.bottom + 28;
+  return x > r.left - 22 && x < r.right + 22 && y > r.top - 22 && y < r.bottom + 14;
+}
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+/** Vicino a un angolo retto il modulo si raddrizza da solo. */
+function snapAngle(angle) {
+  const turned = ((((angle + 180) % 360) + 360) % 360) - 180;
+  const right = Math.round(turned / 90) * 90;
+  return Math.abs(turned - right) < 4 ? right : Math.round(turned * 10) / 10;
 }
 
 const editorGestures = {
   tapKey: (node) => {
     const role = node?.dataset.role;
-    return role === 'cover' ? 'cover' : `${role}:${node?.dataset.index ?? node?.dataset.id ?? ''}`;
+    return role === 'cover' ? 'cover' : `${role}:${node?.dataset.id ?? ''}`;
   },
   tap(node) {
-    if (!node || screen !== 'editor') return;
-    const { role } = node.dataset;
-    if (role === 'photo') {
-      const i = Number(node.dataset.index);
-      const page = currentPage();
-      if (page?.photos[i]) lightbox(page.photos[i], page.captions[i]);
-    } else if (role === 'sticker') {
-      if (panelOpen) { closeAllOverlays(); reservePanel(false, false); selectedSticker = null; }
-      openStickerControls(backgroundContext, node.dataset.id);
-    }
+    if (screen !== 'editor') return;
+    if (node?.dataset.role === 'module') select(node.dataset.id);
+    else select(null);
   },
   doubleTap(node) {
     if (!node || screen !== 'editor') return;
     const { role } = node.dataset;
-    if (role === 'caption') editCaption(Number(node.dataset.index));
+    if (role === 'module') {
+      closePanels();
+      openModule(node.dataset.id);
+    }
     if (role === 'cover') openViewer();
   },
-  dragStart(node, x, y) {
-    if (panelOpen && node.dataset.role !== 'sticker') return;
-    const { role } = node.dataset;
+
+  selectedNode: () => (screen === 'editor' && selected ? moduleNode(selected) : null),
+  transformStart(id) {
     const page = currentEntry().type === 'page' ? currentPage() : null;
-    let ghost = null;
-    if (role !== 'sticker') {
-      ghost = el('div', 'drag-ghost');
-      ghost.append(frame(role === 'photo' ? page.photos[Number(node.dataset.index)] : draft[role]));
-      node.classList.add('dragging-source');
+    const module = page?.modules.find((m) => m.id === id);
+    const node = module && moduleNode(id);
+    if (!node) return false;
+    closePanels();
+    // Il pannello chiuso ridisegna la pagina: si riprende il nodo nuovo.
+    const target = moduleNode(id);
+    select(id);
+    begin();
+    moving = { pageId: page.id, module, node: target, base: { ...module }, rect: target.parentElement.getBoundingClientRect() };
+    $('trash').classList.add('armed');
+    return true;
+  },
+  transform({ dx, dy, scale, angle }, point) {
+    if (!moving) return;
+    const { module, base, node, rect } = moving;
+    module.x = clamp(base.x + (dx / rect.width) * 100, 0, 100);
+    module.y = clamp(base.y + (dy / rect.height) * 100, 0, 100);
+    module.w = clamp(base.w * scale, MIN_WIDTH, MAX_WIDTH);
+    module.rot = angle ? snapAngle(base.rot + angle) : base.rot;
+    placeModule(node, module);
+    const over = Boolean(point) && overTrash(point.x, point.y);
+    $('trash').classList.toggle('over', over);
+    node.classList.toggle('over-trash', over);
+  },
+  transformEnd(x, y, { cancelled, trash }) {
+    if (!moving) return;
+    const { pageId, module, node, base } = moving;
+    moving = null;
+    $('trash').classList.remove('armed', 'over');
+    node.classList.remove('over-trash');
+    if (cancelled) Object.assign(module, base);
+    const trashed = trash && !cancelled && overTrash(x, y);
+    if (trashed) {
+      const { page } = findModule(pageId, module.id);
+      page.modules = page.modules.filter((m) => m !== module);
+      selected = null;
+      toast('Eliminato. Puoi recuperarlo con la freccia “annulla”');
     }
-    dragging = { role, node, ghost, x, y, page };
-    if (role === 'sticker') {
-      const s = page.stickers.find((item) => item.id === node.dataset.id);
-      Object.assign(dragging, { sticker: s, startX: s.x, startY: s.y, rect: node.parentElement.getBoundingClientRect() });
-      begin();
-    }
-    if (ghost) {
-      document.body.append(ghost);
-      ghost.style.left = `${x}px`;
-      ghost.style.top = `${y}px`;
-    }
+    end();
+    if (trashed || cancelled) refresh();
+    else placeModule(node, module);
+  },
+
+  dragStart(node, x, y) {
+    if (panelOpen) return;
+    const { role } = node.dataset;
+    const ghost = el('div', 'drag-ghost');
+    ghost.append(frame(draft[role]));
+    node.classList.add('dragging-source');
+    dragging = { role, node, ghost };
+    document.body.append(ghost);
+    ghost.style.left = `${x}px`;
+    ghost.style.top = `${y}px`;
     $('trash').classList.add('armed');
     navigator.vibrate?.(25);
   },
@@ -489,41 +609,19 @@ const editorGestures = {
     if (!dragging) return;
     const over = overTrash(x, y);
     $('trash').classList.toggle('over', over);
-    if (dragging.ghost) {
-      dragging.ghost.style.left = `${x}px`;
-      dragging.ghost.style.top = `${y}px`;
-      dragging.ghost.classList.toggle('over', over);
-    } else if (dragging.sticker) {
-      const { sticker, rect } = dragging;
-      sticker.x = Math.min(97, Math.max(3, dragging.startX + ((x - dragging.x) / rect.width) * 100));
-      sticker.y = Math.min(97, Math.max(3, dragging.startY + ((y - dragging.y) / rect.height) * 100));
-      dragging.node.style.left = `${sticker.x}%`;
-      dragging.node.style.top = `${sticker.y}%`;
-    }
+    dragging.ghost.style.left = `${x}px`;
+    dragging.ghost.style.top = `${y}px`;
+    dragging.ghost.classList.toggle('over', over);
   },
   dragEnd(x, y, cancelled) {
     if (!dragging) return;
     const d = dragging;
     dragging = null;
-    d.ghost?.remove();
+    d.ghost.remove();
     d.node.classList.remove('dragging-source');
     $('trash').classList.remove('armed', 'over');
-    const trashed = !cancelled && overTrash(x, y);
-    if (d.sticker) {
-      if (trashed) {
-        if (panelOpen) closeAllOverlays();
-        reservePanel(false, false);
-        d.page.stickers = d.page.stickers.filter((s) => s !== d.sticker);
-      }
-      end();
-      refresh();
-    } else if (trashed) {
-      if (d.role === 'photo') {
-        const slot = Number(d.node.dataset.index);
-        change(() => { d.page.photos[slot] = null; });
-      } else {
-        change(() => { draft[d.role] = null; });
-      }
+    if (!cancelled && overTrash(x, y)) {
+      change(() => { draft[d.role] = null; });
       toast('Foto tolta. Puoi recuperarla con la freccia “annulla”');
     }
   },
@@ -534,9 +632,7 @@ attachGestures($('editStage'), editBook, editorGestures);
 $('editStage').addEventListener('click', (e) => {
   const add = e.target.closest('[data-role^="add-"]');
   if (!add || editBook.turning) return;
-  const role = add.dataset.role.slice(4);
-  if (role === 'photo') choosePhoto({ type: 'page', pageId: currentPage().id, slot: Number(add.dataset.index) });
-  else choosePhoto({ type: role });
+  chooseCover(add.dataset.role.slice(4));
 });
 
 /* ---------------- Album aperto ---------------- */
@@ -576,11 +672,9 @@ const viewGestures = attachGestures($('viewer'), viewBook, {
   // Qui due tocchi ovunque riportano in modifica, anche se cadono su elementi diversi.
   tapKey: () => 'viewer',
   tap(node) {
-    if (screen !== 'viewer' || node?.dataset.role !== 'photo') return;
-    const slot = node.closest('.page');
-    const index = Number(node.dataset.index);
-    const page = draft.pages.find((p) => p.id === slot.dataset.pageId);
-    if (page?.photos[index]) lightbox(page.photos[index], page.captions[index]);
+    if (screen !== 'viewer' || node?.dataset.role !== 'module') return;
+    const { module } = findModule(node.closest('.page').dataset.pageId, node.dataset.id);
+    if (module?.type === 'photo' && module.photo) lightbox(module.photo, ratioOf(module));
   },
   doubleTap() { if (screen === 'viewer') closeViewer(); },
 });
@@ -596,11 +690,12 @@ $('btnBg').addEventListener('click', () => {
 });
 $('btnAddPage').addEventListener('click', addPage);
 $('btnDelPage').addEventListener('click', deletePage);
-$('btnCrop').addEventListener('click', cropFromToolbar);
-$('trash').addEventListener('click', () => toast('Tieni premuta una foto e trascinala qui'));
+$('btnCrop').addEventListener('click', recropCover);
+$('btnAdd').addEventListener('click', openAdd);
+$('trash').addEventListener('click', () => toast('Trascina qui quello che vuoi eliminare'));
 
 function turnEditor(dir) {
-  if (panelOpen) { closeAllOverlays(); reservePanel(false); }
+  closePanels();
   editBook.turn(dir);
 }
 $('editPrev').addEventListener('click', () => turnEditor(-1));
@@ -660,7 +755,9 @@ async function whoAmI() {
     // Nell'app, al primo avvio, il server non è ancora stato scelto.
     if (isApp && !serverUrl()) return { user: null, registration: false };
     try {
-      return await api('me');
+      const info = await api('me');
+      if (!(info.format >= SERVER_FORMAT)) throw new ApiError(OLD_SERVER, 0);
+      return info;
     } catch (error) {
       const retry = await ask('Server non raggiungibile', isApp ? `${error.message}\n${serverUrl()}` : error.message, [
         ...(isApp ? [{ label: 'Cambia server', value: false }] : []),
@@ -722,6 +819,3 @@ addEventListener('unhandledrejection', (event) => {
     toast(`Errore all’avvio: ${error.message}`, 10000);
   }
 })();
-
-// Utile per sistemare le didascalie quando il font arriva dopo il primo disegno.
-document.fonts.addEventListener?.('loadingdone', () => fitCaptions(document.body));

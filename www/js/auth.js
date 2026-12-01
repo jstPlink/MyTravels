@@ -1,6 +1,6 @@
 // Schermata di accesso e creazione utente. Nell'app si sceglie anche il server.
 
-import { api, isApp, serverUrl, setServer, setSession, normalizeServer, ApiError } from './api.js';
+import { api, isApp, serverUrl, setServer, setSession, normalizeServer, ApiError, SERVER_FORMAT, OLD_SERVER } from './api.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -54,7 +54,9 @@ export function signIn(registration, message = '') {
           if (!server) throw new ApiError('L’indirizzo del server non è valido', 0);
           setServer(server);
           showServer(form, server);
-          canRegister = (await api('me')).registration;
+          const info = await api('me');
+          if (!(info.format >= SERVER_FORMAT)) throw new ApiError(OLD_SERVER, 0);
+          canRegister = info.registration;
         }
         const result = await api(creating ? 'register' : 'login', {
           method: 'POST',

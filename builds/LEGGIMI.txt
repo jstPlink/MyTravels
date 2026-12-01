@@ -25,16 +25,31 @@ COME SI USA
 - Per l'icona tonda in Home con la foto di copertina: accetta la richiesta dopo il primo
   salvataggio, oppure dall'elenco album tocca i tre puntini -> "Aggiungi icona alla Home".
 - In modifica, frecce o scorrimento col dito per girare le pagine. "+ Nuova pagina" ne aggiunge una.
-- Un tocco su una foto la ingrandisce; un altro tocco la chiude.
-- Due tocchi sulla didascalia per scriverla e cambiarne la grandezza.
-- Tieni premuta una foto e trascinala nel cestino rosso per toglierla.
-- "Regola foto" per cambiare zoom e posizione di una foto già inserita.
-- "Modifica sfondo" (solo nelle pagine): colore, fantasia o emoji. Le emoji si
-  trascinano; toccandole si cambiano grandezza, larghezza, altezza e rotazione.
+- "+ Aggiungi" mette al centro della pagina un modulo: foto, testo, post-it, luogo e
+  data, timbro, nastro adesivo o emoji.
+- Un dito sposta il modulo; due dita lo ingrandiscono e lo ruotano (oppure trascina
+  il pallino blu nell'angolo).
+- Due tocchi su un modulo per modificarlo: foto, ritaglio, forma, cornice, testo,
+  colori, davanti/dietro, duplica, elimina.
+- Per eliminare, trascina il modulo (o la foto di copertina, tenendola premuta) nel cestino.
+- "Regola foto" per cambiare zoom e posizione della foto di copertina.
+- "Modifica sfondo" (solo nelle pagine): colore o fantasia.
 - Dopo aver salvato, due tocchi sulla copertina aprono l'album a schermo intero
   (in orizzontale si vedono due pagine). Altri due tocchi tornano in modifica.
 
 NOVITÀ
+v0.6.0
+- Le pagine hanno il bordo di un vero album: copertina in pelle, fogli impilati,
+  carta invecchiata e piega al centro.
+- Nuove decorazioni ("+ Aggiungi" -> Decorazioni): foglie ed edera, francobolli,
+  bandierine, animaletti, feste e natura.
+- Le pagine si compongono liberamente: "+ Aggiungi" per foto, testi, post-it, luogo e
+  data, timbri, nastri ed emoji, da spostare, ingrandire e ruotare con le dita.
+- Le pagine già create restano come prima e diventano modificabili allo stesso modo.
+- Va aggiornato anche il server, e tutti i telefoni che usano gli stessi album.
+v0.4.1
+- L'icona dell'album in Home è più grande: ora riempie lo spazio disponibile.
+  La grandezza si regola da Impostazioni -> Icone in Home.
 v0.4.0
 - Nella schermata di accesso si sceglie https o http: basta scrivere l'indirizzo.
 - Tolti i pulsanti per importare ed esportare gli album.

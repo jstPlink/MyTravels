@@ -2,7 +2,8 @@
 
 import { api, isApp, serverUrl, forgetSession } from './api.js';
 import { el } from './render.js';
-import { panel, button, toast } from './ui.js';
+import { panel, button, slider, toast } from './ui.js';
+import * as native from './native.js';
 
 function field(label, type, autocomplete, value = '') {
   const row = el('label', 'field', label);
@@ -15,6 +16,19 @@ function field(label, type, autocomplete, value = '') {
   input.value = value;
   row.append(input);
   return { row, input };
+}
+
+/** Solo nell'app: ogni telefono disegna le icone in Home con proporzioni diverse. */
+function iconSize() {
+  const box = el('div', 'settings');
+  const value = el('span', 'settings-server');
+  const show = (scale) => { value.textContent = `${scale}% · cambia tutte le icone degli album in Home`; };
+  const row = slider('Grandezza', 60, 100, 5, 100, show, {
+    onEnd: () => native.setIconScale(Number(row.input.value)).catch((error) => toast(error.message)),
+  });
+  box.append(el('strong', '', 'Icone in Home'), row, value);
+  native.getIconScale().then((scale) => { row.input.value = scale; show(scale); }).catch(console.error);
+  return box;
 }
 
 async function logout() {
@@ -67,6 +81,7 @@ export function openSettings(username, onRenamed) {
   });
 
   const content = [form];
+  if (native.available) content.push(iconSize());
   if (isApp) content.push(el('p', 'settings-server', `Server: ${serverUrl()}`));
   content.push(button(isApp ? 'Esci o cambia server' : 'Esci', 'btn danger', logout));
   panel('Impostazioni', content);

@@ -13,6 +13,7 @@ import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.net.Uri;
 import android.os.Build;
@@ -34,6 +35,9 @@ public class AlbumWidget extends AppWidgetProvider {
     /** Per quanto tempo un widget appena aggiunto viene collegato all'album appena richiesto. */
     private static final long PENDING_MS = 3 * 60 * 1000;
     private static final int ICON_SIZE = 288;
+    /** Quanto del posto disponibile occupa il cerchio, in percentuale. */
+    static final int MIN_SCALE = 60;
+    static final int MAX_SCALE = 100;
 
     private static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -55,6 +59,16 @@ public class AlbumWidget extends AppWidgetProvider {
             round(source).compress(Bitmap.CompressFormat.PNG, 100, out);
         }
         prefs(context).edit().putString("name." + albumId, name).apply();
+    }
+
+    static int getScale(Context context) {
+        return prefs(context).getInt("scale", MAX_SCALE);
+    }
+
+    /** La grandezza vale per tutte le icone: ogni launcher le mostra in modo un po' diverso. */
+    static void setScale(Context context, int scale) {
+        prefs(context).edit().putInt("scale", Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale))).apply();
+        refreshAll(context);
     }
 
     static void expect(Context context, String albumId) {
@@ -132,7 +146,7 @@ public class AlbumWidget extends AppWidgetProvider {
             // L'indirizzo rende diverso l'intent di ogni widget.
             open.setData(Uri.parse("mytravels://widget/" + widgetId))
                     .putExtra(HomeShortcutsPlugin.EXTRA_ALBUM_ID, albumId);
-            views.setImageViewBitmap(R.id.widget_icon, icon);
+            views.setImageViewBitmap(R.id.widget_icon, resized(icon, getScale(context)));
             views.setTextViewText(R.id.widget_name, prefs(context).getString("name." + albumId, "Album"));
         } else {
             views.setImageViewResource(R.id.widget_icon, R.mipmap.ic_launcher_round);
@@ -143,6 +157,16 @@ public class AlbumWidget extends AppWidgetProvider {
                 | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
         views.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, widgetId, open, flags));
         manager.updateAppWidget(widgetId, views);
+    }
+
+    /** Aggiunge un margine trasparente: cosi' l'icona rimpicciolisce senza mai essere tagliata. */
+    private static Bitmap resized(Bitmap icon, int scale) {
+        if (scale >= MAX_SCALE) return icon;
+        Bitmap out = Bitmap.createBitmap(ICON_SIZE, ICON_SIZE, Bitmap.Config.ARGB_8888);
+        float margin = ICON_SIZE * (MAX_SCALE - scale) / 200f;
+        new Canvas(out).drawBitmap(icon, null, new RectF(margin, margin, ICON_SIZE - margin, ICON_SIZE - margin),
+                new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG));
+        return out;
     }
 
     /** Ritaglia la copertina quadrata in un cerchio. */
